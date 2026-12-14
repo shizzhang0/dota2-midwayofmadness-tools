@@ -4,6 +4,7 @@ mod foreground;
 mod gsi;
 mod gsicfg;
 mod log;
+mod record;
 
 use tauri::{Manager, WindowEvent};
 
@@ -33,6 +34,7 @@ fn main() {
             }
             ov.set_ignore_cursor_events(true)?;
 
+            record::init(app.handle()); // 必须在 gsi 之前：第一包来的时候录制目录得已经定下来
             gsi::spawn(app.handle().clone());
             foreground::spawn(app.handle().clone());
             gsicfg::ensure_cfg();
@@ -48,8 +50,16 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             gsi::gsi_status,
             foreground::dota_front,
+            record::record_status,
+            record::open_records_dir,
             log::log_front
         ])
-        .run(tauri::generate_context!())
-        .expect("tauri run");
+        .build(tauri::generate_context!())
+        .expect("tauri build")
+        // 关主窗口走的是 app.exit()，析构不会执行：不在这里收尾，录制最后没 flush 的那一段就丢了
+        .run(|_app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                record::shutdown();
+            }
+        });
 }

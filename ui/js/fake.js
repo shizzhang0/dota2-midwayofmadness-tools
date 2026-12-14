@@ -10,6 +10,8 @@ export function fakeInvoke(cmd) {
         listenError: null,
         cfg: { ok: true, changed: false, path: "（浏览器预览，假数据）", message: "配置已是最新" },
       };
+    case "record_status":
+      return { dir: "（浏览器预览）", current: "raw_1797230000_m9135444714.jsonl.gz", packets: 120, files: 3, bytes: 12_345_678 };
     case "dota_front":
       return true;
     default:
