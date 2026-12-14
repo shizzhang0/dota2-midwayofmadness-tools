@@ -1,27 +1,56 @@
 # dota2-midwayofmadness-tools
 
-为 Dota 2 新活动 **Midway of Madness** 制作的辅助工具。
+为 Dota 2 新活动 **Midway of Madness** 制作的辅助工具：桌面端 + 游戏内覆盖层。
 
 > 🚧 项目处于早期开发阶段，功能和结构随时可能变化。
 
 ## 功能
 
-- [ ] 待规划
+- [x] 接收 Dota 2 GSI 数据，自动写好 GSI 配置
+- [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（用来摸清活动模式里 GSI 推了哪些字段）
+- [x] 覆盖层：Dota 在前台且在对局中时显示，目前只有一个连接标记
+- [ ] 活动相关功能：待规划
+
+## 使用前
+
+需要 Windows 10 / 11。
+
+1. 给 Dota 2 的启动项加上 `-gamestateintegration`
+2. 游戏用**无边框窗口**模式（独占全屏下任何外部覆盖层都显示不了）
+3. 运行本程序，它会把 `gamestate_integration_midwayofmadness.cfg` 写进
+   `dota 2 beta\game\dota\cfg\gamestate_integration\`。Dota 只在启动时读这个目录，第一次写入后要重启 Dota
 
 ## 技术方案
 
+和 [dota2-game-helper2](https://github.com/shizzhang0/dota2-game-helper2)、[dota2-highlight-recorder](https://github.com/shizzhang0/dota2-highlight-recorder) 同一套：
+
 | 部分 | 选型 |
 | --- | --- |
-| 桌面框架 | [Tauri 2](https://tauri.app/)（Rust 后端 + WebView 前端），体积小、游戏时占用低 |
-| 前端 | React + TypeScript + Vite，包管理用 pnpm |
-| 游戏内覆盖层 | 独立的透明、无边框、置顶、可鼠标穿透窗口；需要游戏使用"无边框窗口"显示模式 |
-| 游戏数据 | Dota 2 官方 Game State Integration (GSI)：游戏把状态 POST 到本地 HTTP 端口，由 Rust 后端接收 |
+| 桌面框架 | [Tauri 2](https://tauri.app/)（Rust 后端 + WebView2 前端） |
+| 前端 | `ui/` 下的原生 HTML/CSS/JS（ES 模块），不打包，编译期嵌进 exe |
+| 游戏内覆盖层 | 铺满主显示器的透明、无边框、置顶窗口，整窗鼠标穿透；按 `dota2.exe` 是否在前台决定显示 |
+| 游戏数据 | Dota 2 官方 Game State Integration：游戏把状态 POST 到 `127.0.0.1:2123`，Rust 后端校验 token 后转发给前端 |
 
-不使用 DLL 注入、DirectX Hook 或读取游戏内存等方式，避免触发 VAC。
+GSI 接收和配置写入移植自 dota2-game-helper2 的 `gsi.rs` / `gsicfg.rs`。端口 2123 避开了 helper2 的 53000 和 recorder 的 2122：
+Dota 会给目录里的每份 GSI 配置都推包，几个工具可以同时开着。
+
+不使用 DLL 注入、DirectX Hook 或读取游戏内存，不改游戏文件，不模拟输入。
 
 ## 开发
 
-本地运行方式在项目脚手架搭好后补充。需要的环境：Node.js、pnpm、Rust 工具链。
+需要 Rust（MSVC 工具链）。
+
+```powershell
+cd src-tauri
+cargo run       # 启动 debug 版，日志同时打在控制台
+cargo clippy
+```
+
+- 只改 `ui/` 下的文件也会触发重新编译（`build.rs` 逐个文件声明了依赖）
+- 在浏览器里调界面：`python -m http.server 8080 -d ui`，打开 `http://127.0.0.1:8080/` 或 `/overlay.html`，没有 Tauri 时自动用 `ui/js/fake.js` 的假数据
+- 不开游戏测试 GSI：程序运行时往 `http://127.0.0.1:2123/` POST 一段带 `"auth":{"token":"dota2-midwayofmadness-tools"}` 的 JSON
+- 日志：`%APPDATA%\io.github.shizzhang0.dota2-midwayofmadness-tools\logs\app.log`
+- 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
 
 ## 声明
 

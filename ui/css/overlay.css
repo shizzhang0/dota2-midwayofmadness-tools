@@ -1,0 +1,33 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  font: 13px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+/* 位置是占位的：Dota 左侧边缘大部分模式下是空的。活动面板做出来后按实际 HUD 再对位 */
+.badge {
+  position: absolute;
+  left: 12px;
+  top: 40%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(21, 17, 28, 0.78);
+  border: 1px solid rgba(246, 196, 72, 0.45);
+  color: #f3ecd9;
+  transition: opacity 150ms;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6fcf8e;
+}
+
+body.hidden .badge { opacity: 0; }
