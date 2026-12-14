@@ -8,6 +8,7 @@
 
 - [x] 接收 Dota 2 GSI 数据，自动写好 GSI 配置
 - [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（用来摸清活动模式里 GSI 推了哪些字段）
+- [x] 对局录制：每局一个 `.jsonl.gz`，自定义玩法（活动）也录，见 [GSI 里能看到的活动数据](docs/gsi-dark-carnival.md)
 - [x] 覆盖层：Dota 在前台且在对局中时显示，目前只有一个连接标记
 - [ ] 活动相关功能：待规划
 
@@ -50,6 +51,9 @@ cargo clippy
 - 在浏览器里调界面：`python -m http.server 8080 -d ui`，打开 `http://127.0.0.1:8080/` 或 `/overlay.html`，没有 Tauri 时自动用 `ui/js/fake.js` 的假数据
 - 不开游戏测试 GSI：程序运行时往 `http://127.0.0.1:2123/` POST 一段带 `"auth":{"token":"dota2-midwayofmadness-tools"}` 的 JSON
 - 日志：`%APPDATA%\io.github.shizzhang0.dota2-midwayofmadness-tools\logs\app.log`
+- 对局录制：同一目录下的 `records\raw_<秒>_m<比赛ID>.jsonl.gz`，一行一包，格式和 dota2-game-helper2 的录制相同。
+  进入对局（有比赛 ID）自动开始，换局、回主菜单、40 秒没数据、程序退出时收尾
+- 分析录制：`python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
 - 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
 
 ## 声明
