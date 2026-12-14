@@ -17,6 +17,8 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order：主窗口的原始数据按 Dota 推来的字段顺序显示，默认的 BTreeMap 会按字母重排
 serde_json = { version = "1", features = ["preserve_order"] }
 tiny_http = "0.12"
+# 对局录制写 .jsonl.gz（见 record.rs）。一局原始数据几十 MB，gzip 后约十分之一
+flate2 = "1"
 winreg = "0.52"
 
 [dependencies.windows]

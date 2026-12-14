@@ -26,7 +26,20 @@ async function refreshStatus() {
 
   const c = s.cfg;
   setText("cfg", c.path ? `${c.message}\n${c.path}` : c.message, c.ok ? (c.changed ? "warn" : "ok") : "bad");
+
+  const r = await invoke("record_status");
+  if (!r) return;
+  const total = `目录里共 ${r.files} 个文件，${formatBytes(r.bytes)}`;
+  if (r.current) setText("rec", `正在录：${r.current}（${r.packets} 包）\n${total}`, "ok");
+  else setText("rec", `进入对局后自动开始\n${total}`);
 }
+
+function formatBytes(n) {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+$("open-rec").addEventListener("click", () => invoke("open_records_dir"));
 
 function renderSummary(p) {
   const map = p.map || {};
