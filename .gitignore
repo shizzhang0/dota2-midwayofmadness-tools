@@ -10,7 +10,11 @@ dist-ssr/
 # Tauri / Rust 构建产物（Cargo.lock 需要提交，不要忽略）
 target/
 src-tauri/target/
-src-tauri/gen/schemas/
+# tauri 生成的 schema，构建时自动重建
+src-tauri/gen/
+
+# Python（tools/ 下的脚本）
+__pycache__/
 
 # 日志
 logs/
@@ -35,5 +39,5 @@ pnpm-debug.log*
 Thumbs.db
 desktop.ini
 
-# Claude Code 本地设置
-.claude/settings.local.json
+# Claude Code 的本地配置（如内置浏览器启动预览服务器的 launch.json），只在本机有意义
+.claude/

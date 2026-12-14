@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Midway of Madness 工具</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Midway of Madness 工具</h1>
+    <span class="pill" id="conn">未连接</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>GSI 连接</h2>
+      <dl class="kv">
+        <dt>监听端口</dt><dd id="listen">检查中…</dd>
+        <dt>配置文件</dt><dd id="cfg">检查中…</dd>
+        <dt>收到数据</dt><dd id="packets">还没有</dd>
+      </dl>
+      <p class="hint">
+        Dota 2 的启动项要加上 <code>-gamestateintegration</code>，显示模式用「无边框窗口」，覆盖层才看得到。
+        配置文件第一次写入后要重启 Dota。
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>当前对局</h2>
+      <dl class="kv">
+        <dt>模式</dt><dd id="g-mode">—</dd>
+        <dt>状态</dt><dd id="g-state">—</dd>
+        <dt>时间</dt><dd id="g-clock">—</dd>
+        <dt>英雄</dt><dd id="g-hero">—</dd>
+        <dt>比赛 ID</dt><dd id="g-match">—</dd>
+      </dl>
+    </section>
+
+    <section class="card raw">
+      <div class="row">
+        <h2>原始数据</h2>
+        <span class="sections" id="sections"></span>
+        <label class="toggle"><input type="checkbox" id="pause"> 暂停刷新</label>
+      </div>
+      <pre id="raw">还没有收到数据</pre>
+    </section>
+  </main>
+</body>
+</html>
