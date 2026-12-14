@@ -23,7 +23,6 @@
         "label": "overlay",
         "title": "midwayofmadness overlay",
         "url": "overlay.html",
-        "visible": false,
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,
