@@ -1,0 +1,39 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 前端构建产物
+dist/
+dist-ssr/
+*.local
+
+# Tauri / Rust 构建产物（Cargo.lock 需要提交，不要忽略）
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 日志
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.sw?
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code 本地设置
+.claude/settings.local.json
