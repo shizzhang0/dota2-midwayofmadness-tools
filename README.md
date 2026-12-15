@@ -16,10 +16,11 @@
 
 需要 Windows 10 / 11。
 
-1. 给 Dota 2 的启动项加上 `-gamestateintegration`
-2. 游戏用**无边框窗口**模式（独占全屏下任何外部覆盖层都显示不了）
-3. 运行本程序，它会把 `gamestate_integration_midwayofmadness.cfg` 写进
+1. 游戏用**无边框窗口**模式（独占全屏下任何外部覆盖层都显示不了）
+2. 运行本程序，它会把 `gamestate_integration_midwayofmadness.cfg` 写进
    `dota 2 beta\game\dota\cfg\gamestate_integration\`。Dota 只在启动时读这个目录，第一次写入后要重启 Dota
+
+不需要 `-gamestateintegration` 启动项：只要配置文件在，Dota 就会推数据。
 
 ## 技术方案
 

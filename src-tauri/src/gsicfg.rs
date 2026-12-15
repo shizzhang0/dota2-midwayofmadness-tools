@@ -2,7 +2,8 @@
 //! 找 Steam 库、只在内容变化时重写的写法移植自 dota2-game-helper2 的 `gsicfg.rs`。
 //!
 //! Dota 只在启动时读这个目录，所以配置第一次写入（或内容有变化）时，开着的游戏要重启才生效。
-//! 另外 Dota 的启动项要带 `-gamestateintegration`，否则一包都不会推。
+//! **不需要 `-gamestateintegration` 启动项**：只要配置文件在，Dota 就会推（2026-12-14 用户确认：
+//! 启动项里没有它，helper2 照样一直收得到。helper2 的 README 里那条要求是多余的）。
 
 use std::fs;
 use std::path::{Path, PathBuf};
