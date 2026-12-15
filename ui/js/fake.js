@@ -29,20 +29,33 @@ export function fakeListen(event, cb) {
   setInterval(() => cb(fakePacket(clock++)), 1000);
 }
 
+/** 假装在打迷乱奇境：斧王，身上有几件古董配件，开局 10 秒后再买一件（看覆盖层会不会跟着变） */
 function fakePacket(clock) {
+  const slot = (name) => ({ name, purchaser: 0, item_level: 1, passive: true });
+  const empty = { name: "empty" };
   return {
     provider: { name: "Dota 2", appid: 570, timestamp: Math.floor(Date.now() / 1000) },
     map: {
-      name: "start",
+      name: "camp",
       matchid: "0",
       game_time: clock + 90,
       clock_time: clock,
       daytime: true,
       game_state: clock < 0 ? "DOTA_GAMERULES_STATE_PRE_GAME" : "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS",
       paused: false,
-      customgamename: "",
+      customgamename: "C:\\Program Files (x86)\\Steam\\steamapps\\common\\dota 2 beta\\game\\dota_addons\\dark_carnival",
     },
     player: { name: "fake", activity: "playing", kills: 0, deaths: 0, assists: 0, gold: 600 },
     hero: { name: "npc_dota_hero_axe", level: 1, alive: true },
+    items: {
+      slot0: slot("item_power_treads"),
+      slot1: slot("item_talisman_of_evasion"),
+      slot2: slot("item_broadsword"),
+      slot3: slot("item_ogre_axe"),
+      slot4: clock >= 10 ? slot("item_belt_of_strength") : empty,
+      slot5: empty,
+      stash0: slot("item_wind_lace"),
+      neutral0: slot("item_dark_carnival_souvenir_activator"),
+    },
   };
 }

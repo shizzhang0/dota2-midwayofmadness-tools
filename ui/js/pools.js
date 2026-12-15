@@ -3,6 +3,8 @@
  *  桌面端是百科，随便查，不跟着对局走；按玩家当前英雄、身上装备筛选是覆盖层的事。
  *  数据是 tools/export_pools.py 从本机游戏文件导出的 data/hero-pools.json，跟着程序一起打包。 */
 
+import { loadPools } from "./pooldata.js";
+
 const ATTR_LABEL = { str: "力量", agi: "敏捷", int: "智力", all: "全才" };
 const STORE_KEY = "pools.v1";
 
@@ -41,8 +43,7 @@ function save() {
 
 export async function initPools() {
   try {
-    const res = await fetch("data/hero-pools.json");
-    data = await res.json();
+    data = await loadPools();
   } catch (e) {
     $("pool-body").textContent = `池子数据读不出来：${e}`;
     throw e;

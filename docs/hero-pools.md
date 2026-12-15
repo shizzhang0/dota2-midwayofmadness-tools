@@ -16,6 +16,9 @@
 | 纪念品的数值 | `game/dota_addons/dark_carnival/scripts/npc/npc_items_relics.txt` |
 | 活动物品、纪念品的中文名和描述 | `game/dota_addons/dark_carnival/resource/addon_schinese.txt` |
 
+达贡 2～5、死灵书 2～3 这种升级配方，游戏把另一张卷轴写在配件里（`item_dagon_4;item_recipe_dagon`），
+导出时这张卷轴不算配件，价格加到卷轴钱上。
+
 `.vdata_c` 是 Source 2 编译过的 KV3 二进制，格式写在 `tools/gamedata/kv3.py` 开头。
 VPK 和 KV1 文本的读法在同目录的 `vpk.py`、`kv1.py`。
 
@@ -47,6 +50,20 @@ VPK 和 KV1 文本的读法在同目录的 `vpk.py`、`kv1.py`。
 
 活动的商店规则也在 `dark_carnival_game_mode.vdata_c` 里（每次刷 3 件、能凑成配方的加权、古董权重 0.1 等），
 说明商店会按配方推配件，但具体怎么抽还没研究。
+
+## 覆盖层怎么筛
+
+覆盖层只在迷乱奇境里（`map.customgamename` 以 `dark_carnival` 结尾）、`hero.name` 是活动英雄时显示面板。
+逻辑在 `ui/js/pooldata.js`：
+
+- **身上有什么**：GSI `items` 段的 `slot0`～`slot8`（物品栏和背包）、`stash0`～`stash5`（储藏处）。
+  中立槽（`neutral0` 固定是纪念品激活器）、TP 槽不算。纪念品 GSI 里看不到。
+- **凑了多少**：从目标往下拆配方，身上有这件就直接用掉，没有就继续拆它的配方，几条配方取凑得最多的那条。
+  一整棵子树一件都没有时，"还差"写这棵子树的根（还差以太透镜，而不是以太透镜的配件）。
+  完成度 = 已有部分的价格 / 总价；"还差多少金"包括卷轴。
+- 古董池、装备池分别取完成度最高的 4 件、3 件；已经合成的不列。
+
+商店每次刷哪几件 GSI 看不到，所以覆盖层只说"你离哪件最近、还差什么"，不说"该买刷出来的哪件"。
 
 ## 和 midwaymadness.org 的差别
 

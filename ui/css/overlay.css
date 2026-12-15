@@ -7,11 +7,20 @@ html, body {
   font: 13px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
 }
 
-/* 位置是占位的：Dota 左侧边缘大部分模式下是空的。活动面板做出来后按实际 HUD 再对位 */
-.badge {
+/* 位置是暂定的：Dota 左侧边缘大部分模式下是空的，活动里的实际 HUD 还要进游戏对一下 */
+.stack {
   position: absolute;
   left: 12px;
-  top: 40%;
+  top: 24%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  transition: opacity 150ms;
+}
+body.hidden .stack { opacity: 0; }
+
+.badge {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -20,7 +29,6 @@ html, body {
   background: rgba(21, 17, 28, 0.78);
   border: 1px solid rgba(246, 196, 72, 0.45);
   color: #f3ecd9;
-  transition: opacity 150ms;
 }
 
 .dot {
@@ -30,4 +38,34 @@ html, body {
   background: #6fcf8e;
 }
 
-body.hidden .badge { opacity: 0; }
+.panel {
+  width: 270px;
+  max-height: 56vh;
+  overflow: hidden;
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  background: rgba(21, 17, 28, 0.84);
+  border: 1px solid rgba(246, 196, 72, 0.3);
+  color: #e9e4f0;
+  line-height: 1.35;
+}
+.panel[hidden] { display: none; }
+
+.hero { font-size: 14px; font-weight: 600; color: #f6c448; }
+
+.title {
+  margin: 8px 0 3px;
+  color: #9a90aa;
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+
+.row { margin-bottom: 5px; }
+.row-head { display: flex; align-items: baseline; gap: 8px; }
+.row .name { font-weight: 600; }
+.row .pct { margin-left: auto; color: #f6c448; font-size: 12px; font-variant-numeric: tabular-nums; }
+.bar { height: 3px; margin: 2px 0 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.bar i { display: block; height: 100%; border-radius: 2px; background: #6fcf8e; }
+.miss { color: #b8afc6; font-size: 12px; }
+
+.names { color: #cfc6dc; font-size: 12px; }
