@@ -40,14 +40,27 @@
       </dl>
     </section>
 
-    <section class="card raw">
+    <section class="card wide pools">
       <div class="row">
+        <h2>英雄查询</h2>
+        <select id="hero-pick" aria-label="英雄"></select>
+        <nav class="tabs" id="pool-tabs">
+          <button type="button" data-tab="shop">商店池</button>
+          <button type="button" data-tab="souvenirs">纪念品</button>
+        </nav>
+      </div>
+      <div id="pool-body"></div>
+      <p class="hint" id="pool-source"></p>
+    </section>
+
+    <details class="card wide raw">
+      <summary class="row">
         <h2>原始数据</h2>
         <span class="sections" id="sections"></span>
-        <label class="toggle"><input type="checkbox" id="pause"> 暂停刷新</label>
-      </div>
+      </summary>
+      <label class="toggle"><input type="checkbox" id="pause"> 暂停刷新</label>
       <pre id="raw">还没有收到数据</pre>
-    </section>
+    </details>
   </main>
 </body>
 </html>

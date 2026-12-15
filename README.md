@@ -1,16 +1,24 @@
 # dota2-midwayofmadness-tools
 
-为 Dota 2 新活动 **Midway of Madness** 制作的辅助工具：桌面端 + 游戏内覆盖层。
+为 Dota 2 新活动 **Midway of Madness** 制作的辅助工具，分两部分：
+
+- **桌面端**：百科，随便查任意英雄的池子、古董配方、纪念品效果，不跟着对局走
+- **游戏内覆盖层**：按你选的英雄、身上已有的装备，只显示筛好的数据
 
 > 🚧 项目处于早期开发阶段，功能和结构随时可能变化。
 
 ## 功能
 
 - [x] 接收 Dota 2 GSI 数据，自动写好 GSI 配置
-- [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（用来摸清活动模式里 GSI 推了哪些字段）
+- [x] 桌面端英雄查询：选一个英雄，看它在迷乱奇境里的固定池子
+  - 商店池：古董（配方、属性、效果）、本英雄装备池、按配方推算的中间件、公共 8 折特惠池和本英雄的特惠升级
+  - 纪念品：主池、弹性池，标出本英雄专属的，带效果说明
+  - 数据从本机游戏文件导出，见 [英雄池子的数据](docs/hero-pools.md)
+- [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（折叠着，用来摸清活动模式里 GSI 推了哪些字段）
 - [x] 对局录制：每局一个 `.jsonl.gz`，自定义玩法（活动）也录，见 [GSI 里能看到的活动数据](docs/gsi-dark-carnival.md)
 - [x] 覆盖层：Dota 在前台且在对局中时显示，目前只有一个连接标记
-- [ ] 活动相关功能：待规划
+- [ ] 覆盖层：按当前英雄和身上装备筛选（古董还差哪些配件、本英雄的特惠升级等）
+- [ ] 桌面端：技能和强化、按物品 / 纪念品反查英雄
 
 ## 使用前
 
@@ -32,11 +40,14 @@
 | 前端 | `ui/` 下的原生 HTML/CSS/JS（ES 模块），不打包，编译期嵌进 exe |
 | 游戏内覆盖层 | 铺满主显示器的透明、无边框、置顶窗口，整窗鼠标穿透；按 `dota2.exe` 是否在前台决定显示 |
 | 游戏数据 | Dota 2 官方 Game State Integration：游戏把状态 POST 到 `127.0.0.1:2123`，Rust 后端校验 token 后转发给前端 |
+| 池子数据 | `tools/export_pools.py` 读本机游戏文件，导出成 `ui/data/hero-pools.json` 随程序打包 |
 
 GSI 接收和配置写入移植自 dota2-game-helper2 的 `gsi.rs` / `gsicfg.rs`。端口 2123 避开了 helper2 的 53000 和 recorder 的 2122：
 Dota 会给目录里的每份 GSI 配置都推包，几个工具可以同时开着。
 
 不使用 DLL 注入、DirectX Hook 或读取游戏内存，不改游戏文件，不模拟输入。
+
+英雄页的分区（商店池、纪念品）参考了 [midwaymadness.org](https://midwaymadness.org/)，数据不取自该站。
 
 ## 开发
 
@@ -57,6 +68,7 @@ cargo clippy
 - 分析录制（看到的结果记在 [docs/gsi-dark-carnival.md](docs/gsi-dark-carnival.md)）：
   - `python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
   - `python tools/match_timeline.py <录制>...` 还原一局的过程：状态、阵亡、技能栏、小地图单位的出场时间
+- 更新池子数据：游戏更新后跑 `python tools/export_pools.py`（自动找 Dota 安装目录，也可以 `--dota` 指定），提交新的 `ui/data/hero-pools.json`
 - 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
 
 ## 声明
