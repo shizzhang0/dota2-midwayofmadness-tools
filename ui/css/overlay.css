@@ -12,24 +12,27 @@ html, body {
 .fab, .panel { transition: opacity 150ms; }
 body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
-/* ---- 小图标：按住拖，点一下展开 ---- */
+/* ---- 小图标：程序图标本身（自带圆角底板），按住拖，点一下展开 ---- */
 .fab {
   position: absolute;
   width: 44px;
   height: 44px;
   padding: 0;
-  overflow: hidden;
-  border: 2px solid rgba(246, 196, 72, 0.7);
-  border-radius: 10px;
-  background: rgba(21, 17, 28, 0.9);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  border: 0;
+  background: none;
   cursor: grab;
   touch-action: none;
 }
-.fab img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.fab-mark { color: #f6c448; font-size: 20px; font-weight: 700; }
-.fab:hover { border-color: #f6c448; }
-.fab.open { border-color: #f6c448; box-shadow: 0 0 0 2px rgba(246, 196, 72, 0.35), 0 2px 8px rgba(0, 0, 0, 0.6); }
+.fab img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7));
+  transition: filter 120ms;
+}
+.fab:hover img { filter: drop-shadow(0 0 3px rgba(246, 196, 72, 0.8)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7)); }
+.fab.open img { filter: drop-shadow(0 0 2px #f6c448) drop-shadow(0 0 5px rgba(246, 196, 72, 0.7)); }
 .fab.dragging { cursor: grabbing; opacity: 0.85; }
 
 /* ---- 面板：上面图标格子，下面合成树 ---- */
