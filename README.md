@@ -10,7 +10,7 @@
 ## 功能
 
 - [x] 接收 Dota 2 GSI 数据，自动写好 GSI 配置
-- [x] 桌面端英雄查询：选一个英雄，看它在迷乱奇境里的固定池子
+- [x] 桌面端英雄查询：从英雄头像墙里选一个英雄，看它在迷乱奇境里的固定池子（物品、纪念品都带图标）
   - 商店池：古董（配方、属性、效果）、本英雄装备池、按配方推算的中间件、公共 8 折特惠池和本英雄的特惠升级
   - 纪念品：主池、弹性池，标出本英雄专属的，带效果说明
   - 数据从本机游戏文件导出，见 [英雄池子的数据](docs/hero-pools.md)
@@ -43,6 +43,7 @@
 | 游戏内覆盖层 | 铺满主显示器的透明、无边框、置顶窗口，整窗鼠标穿透；按 `dota2.exe` 是否在前台决定显示 |
 | 游戏数据 | Dota 2 官方 Game State Integration：游戏把状态 POST 到 `127.0.0.1:2123`，Rust 后端校验 token 后转发给前端 |
 | 池子数据 | `tools/export_pools.py` 读本机游戏文件，导出成 `ui/data/hero-pools.json` 随程序打包 |
+| 图标 | 同一个脚本从游戏文件里解出物品、纪念品、英雄头像，存成 `ui/img/` 下的 PNG 随程序打包 |
 
 GSI 接收和配置写入移植自 dota2-game-helper2 的 `gsi.rs` / `gsicfg.rs`。端口 2123 避开了 helper2 的 53000 和 recorder 的 2122：
 Dota 会给目录里的每份 GSI 配置都推包，几个工具可以同时开着。
@@ -71,10 +72,10 @@ cargo clippy
 - 分析录制（看到的结果记在 [docs/gsi-dark-carnival.md](docs/gsi-dark-carnival.md)）：
   - `python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
   - `python tools/match_timeline.py <录制>...` 还原一局的过程：状态、阵亡、技能栏、小地图单位的出场时间
-- 更新池子数据：游戏更新后跑 `python tools/export_pools.py`（自动找 Dota 安装目录，也可以 `--dota` 指定），提交新的 `ui/data/hero-pools.json`
+- 更新池子数据和图标：游戏更新后跑 `python tools/export_pools.py`（自动找 Dota 安装目录，也可以 `--dota` 指定，十秒左右），提交新的 `ui/data/hero-pools.json` 和 `ui/img/`
 - 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
 
 ## 声明
 
 本项目为玩家自制的非官方工具，与 Valve Corporation 无关联，也未获其认可。
-Dota 2 及相关名称、素材的权利归 Valve Corporation 所有。
+Dota 2 及相关名称、素材的权利归 Valve Corporation 所有，`ui/img/` 下的图标和 `ui/data/` 下的名称、描述都取自游戏文件。

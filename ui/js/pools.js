@@ -3,9 +3,10 @@
  *  桌面端是百科，随便查，不跟着对局走；按玩家当前英雄、身上装备筛选是覆盖层的事。
  *  数据是 tools/export_pools.py 从本机游戏文件导出的 data/hero-pools.json，跟着程序一起打包。 */
 
-import { loadPools } from "./pooldata.js";
+import { loadPools, itemIcon, heroIcon } from "./pooldata.js";
 
 const ATTR_LABEL = { str: "力量", agi: "敏捷", int: "智力", all: "全才" };
+const ATTR_ORDER = ["str", "agi", "int", "all", ""];
 const STORE_KEY = "pools.v1";
 
 let data = null;
@@ -28,6 +29,13 @@ function el(tag, props = {}, ...children) {
 
 const item = (id) => data.items[id] || { name: id };
 const name = (id) => item(id).name;
+
+/** 物品图标；没有图标时占一个同样大小的空位，排版不乱 */
+function icon(id, cls = "ic") {
+  const src = itemIcon(data, id);
+  if (id.startsWith("item_dark_carnival_relic_")) cls += " sq"; // 纪念品图是方的
+  return src ? el("img", { class: cls, src, alt: "" }) : el("span", { class: `${cls} noimg` });
+}
 
 function load() {
   try {
@@ -52,18 +60,20 @@ export async function initPools() {
   tab = saved.tab === "souvenirs" ? "souvenirs" : "shop";
   selected = data.heroes[saved.selected] ? saved.selected : null;
 
-  const pick = $("hero-pick");
-  const groups = {};
-  for (const [id, h] of Object.entries(data.heroes)) (groups[h.attr] ||= []).push([id, h]);
-  for (const attr of ["str", "agi", "int", "all", ""]) {
-    if (!groups[attr]) continue;
-    const og = el("optgroup", { label: ATTR_LABEL[attr] || "其他" });
-    groups[attr].sort((a, b) => a[1].name.localeCompare(b[1].name, "zh"));
-    for (const [id, h] of groups[attr]) og.append(el("option", { value: id, text: h.name }));
-    pick.append(og);
-  }
-  selected ||= pick.options[0]?.value || null; // 第一次打开：列表里第一个
-  pick.addEventListener("change", () => select(pick.value));
+  // 英雄头像墙：按主属性、再按名字排
+  const heroes = Object.entries(data.heroes).sort(
+    ([, a], [, b]) => ATTR_ORDER.indexOf(a.attr) - ATTR_ORDER.indexOf(b.attr) || a.name.localeCompare(b.name, "zh"),
+  );
+  $("hero-grid").replaceChildren(
+    ...heroes.map(([id, h]) =>
+      el(
+        "button",
+        { type: "button", class: `hero-tile attr-${h.attr}`, title: h.name, "aria-label": h.name, "data-id": id, onclick: () => select(id) },
+        heroIcon(data, id) ? el("img", { src: heroIcon(data, id), alt: "" }) : el("span", { text: h.name }),
+      ),
+    ),
+  );
+  selected ||= heroes[0]?.[0] || null; // 第一次打开：墙上第一个
   for (const b of document.querySelectorAll("#pool-tabs button")) {
     b.addEventListener("click", () => {
       tab = b.dataset.tab;
@@ -93,9 +103,10 @@ function select(id) {
 
 function render() {
   if (!data) return;
-  const pick = $("hero-pick");
-  if (selected) pick.value = selected;
-  else pick.selectedIndex = -1;
+  for (const b of document.querySelectorAll("#hero-grid .hero-tile")) {
+    b.classList.toggle("active", b.dataset.id === selected);
+  }
+  renderBanner();
 
   for (const b of document.querySelectorAll("#pool-tabs button")) {
     b.classList.toggle("active", b.dataset.tab === tab);
@@ -109,6 +120,30 @@ function render() {
   }
   const h = data.heroes[selected];
   body.append(...(tab === "shop" ? shop(h) : souvenirs(h)));
+}
+
+function renderBanner() {
+  const banner = $("hero-banner");
+  const h = selected && data.heroes[selected];
+  if (!h) {
+    banner.replaceChildren();
+    return;
+  }
+  const portrait = heroIcon(data, selected);
+  banner.replaceChildren(
+    portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null,
+    el(
+      "div",
+      { class: "who" },
+      el("div", { class: "hero-name", text: h.name }),
+      el(
+        "div",
+        { class: "hero-meta" },
+        el("span", { class: `attr attr-${h.attr}`, text: ATTR_LABEL[h.attr] || "" }),
+        `古董 ${h.antiques.length} · 装备 ${h.items.length} · 纪念品 ${h.souvenirs.length + h.flexSouvenirs.length}（专属 ${h.exclusiveSouvenirs.length}）`,
+      ),
+    ),
+  );
 }
 
 function section(title, count, note, ...content) {
@@ -126,22 +161,39 @@ function tag(text, cls = "") {
 
 function chip(id, ...tags) {
   const it = item(id);
-  return el("span", { class: "chip", title: it.cost ? `${it.cost} 金` : "" }, it.name, ...tags);
+  return el("span", { class: "chip", title: it.cost ? `${it.cost} 金` : "" }, icon(id), el("span", { text: it.name }), ...tags);
+}
+
+/** 配方里的一件配件：小图标 + 名字 */
+function part(id) {
+  return el("span", { class: "part", title: item(id).cost ? `${item(id).cost} 金` : "" }, icon(id, "ic-sm"), name(id));
+}
+
+const sep = (text) => el("span", { class: "sep", text });
+
+function joinParts(ids, by) {
+  return ids.flatMap((id, i) => (i ? [sep(by), part(id)] : [part(id)]));
 }
 
 /** 配方写成一行。几条路线只差一件配件时合起来写：臂甲 + 掠夺者之斧 / 神秘法杖 / 鹰歌弓 + 卷轴 */
-function recipeText(id) {
+function recipeLine(id) {
   const it = item(id);
   if (!it.recipe) return null;
-  const scroll = it.scroll ? " + 卷轴" : "";
+  const scroll = it.scroll ? [sep("+"), el("span", { class: "part scroll", text: "卷轴" })] : [];
   const routes = it.recipe;
-  if (routes.length === 1) return routes[0].map(name).join(" + ") + scroll;
-  const common = routes[0].filter((c) => routes.every((r) => r.includes(c)));
-  const rest = routes.map((r) => r.filter((c) => !common.includes(c)));
-  if (common.length && rest.every((r) => r.length === 1)) {
-    return [...common.map(name), rest.map((r) => name(r[0])).join(" / ")].join(" + ") + scroll;
+  let nodes;
+  if (routes.length === 1) {
+    nodes = [...joinParts(routes[0], "+"), ...scroll];
+  } else {
+    const common = routes[0].filter((c) => routes.every((r) => r.includes(c)));
+    const rest = routes.map((r) => r.filter((c) => !common.includes(c)));
+    if (common.length && rest.every((r) => r.length === 1)) {
+      nodes = [...joinParts(common, "+"), sep("+"), ...joinParts(rest.map((r) => r[0]), "/"), ...scroll];
+    } else {
+      nodes = routes.flatMap((r, i) => [...(i ? [sep("或")] : []), ...joinParts(r, "+"), ...scroll]);
+    }
   }
-  return routes.map((r) => r.map(name).join(" + ") + scroll).join("　或　");
+  return el("div", { class: "recipe" }, nodes);
 }
 
 /** 一件物品的卡片。sub 是标题下面那行（古董的配方），一直显示；
@@ -152,11 +204,20 @@ function itemCard(id, tags, { sub = null, collapsible = false } = {}) {
     el(
       "div",
       { class: "head" },
-      el("span", { class: "name", text: it.name }),
-      ...tags,
-      it.cost ? el("span", { class: "cost", title: "金币", text: String(it.cost) }) : null,
+      icon(id, "ic-lg"),
+      el(
+        "div",
+        { class: "title" },
+        el(
+          "div",
+          { class: "title-row" },
+          el("span", { class: "name", text: it.name }),
+          ...tags,
+          it.cost ? el("span", { class: "cost", title: "金币", text: String(it.cost) }) : null,
+        ),
+        sub,
+      ),
     ),
-    sub && el("div", { class: "sub", text: sub }),
   ];
   const stats = it.stats || [];
   const more = [
@@ -175,15 +236,17 @@ function shop(h) {
   const upgradeOf = h.offerUpgrades || {};
 
   const antiques = h.antiques.map((id) =>
-    itemCard(id, [allAntiques.has(id) ? tag("全英雄") : null], { sub: recipeText(id), collapsible: true }),
+    itemCard(id, [allAntiques.has(id) ? tag("全英雄") : null], { sub: recipeLine(id), collapsible: true }),
   );
 
   const offerChips = shared.offer.map((id) =>
-    upgradeOf[id] ? chip(id, tag(`本英雄升级成 ${name(upgradeOf[id])}`, "hi")) : chip(id),
+    upgradeOf[id]
+      ? chip(id, el("span", { class: "upgrade" }, sep("→"), icon(upgradeOf[id]), tag(`本英雄是 ${name(upgradeOf[id])}`, "hi")))
+      : chip(id),
   );
 
   return [
-    section("古董池", h.antiques.length, "下面一行是配方，点开看属性和效果", el("div", { class: "cards" }, antiques)),
+    section("古董池", h.antiques.length, "点开看属性和效果", el("div", { class: "cards" }, antiques)),
     section(
       "本英雄装备池",
       h.items.length,

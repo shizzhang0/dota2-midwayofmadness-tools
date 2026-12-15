@@ -11,6 +11,15 @@ export function loadPools() {
   return loading;
 }
 
+/** 图标地址（tools/export_pools.py 一起导出的 PNG），没有图标时是 null */
+export function itemIcon(data, id) {
+  return data.items[id]?.icon ? `img/items/${id}.png` : null;
+}
+
+export function heroIcon(data, id) {
+  return data.heroes[id]?.icon ? `img/heroes/${id}.png` : null;
+}
+
 /** 当前对局是不是迷乱奇境：customgamename 是活动目录的完整路径，结尾是 dark_carnival */
 export function isEventMap(map) {
   return typeof map?.customgamename === "string" && /[\\/]dark_carnival$/i.test(map.customgamename);
