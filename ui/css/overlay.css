@@ -172,14 +172,28 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
 .alts { margin-top: 8px; color: #8d8399; font-size: 11px; }
 
-/* 特惠升级一行 */
-.ups { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; color: #cfc6dc; font-size: 12px; }
-.ups-label { color: #9a90aa; font-size: 11px; }
-.up { display: inline-flex; align-items: center; gap: 4px; }
+/* 能合成、特惠 */
+.uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
+.uses-label, .note { color: #9a90aa; font-size: 11px; }
+.use { display: inline-flex; align-items: center; gap: 4px; }
 .ic-sm { width: 24px; height: 17px; border-radius: 2px; }
-.arrow { color: #9a90aa; }
-
-/* 纪念品 */
-.detail.souvenir { padding: 8px 10px; }
-.s-name { font-weight: 600; color: #f3ecd9; }
-.desc { margin: 4px 0 0; color: #b8afc6; font-size: 12px; line-height: 1.45; }
+.ic-sm.sq { width: 17px; height: 17px; }
+.note { display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 8px; }
+.note b { color: #f6c448; font-size: 12px; }
+.offer-price { display: inline-flex; gap: 5px; align-items: baseline; }
+.offer-price s { color: #8d8399; font-size: 11px; }
+.cell.up::before {
+  content: "↑";
+  position: absolute;
+  left: -4px;
+  bottom: -4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #f6c448;
+  color: #2a1d05;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}

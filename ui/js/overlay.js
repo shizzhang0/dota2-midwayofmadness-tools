@@ -3,7 +3,8 @@
  *
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
  *  小图标（当前英雄头像）按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、每页选中哪件都记在 localStorage。
- *  面板像商店：上面是本英雄池子的图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
+ *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
+ *  四页：本英雄的古董池、装备池、配方中间件（按配方推算），和所有英雄共用的特惠池。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, itemIcon, heroIcon } from "./pooldata.js";
@@ -13,7 +14,7 @@ reportErrors();
 const STORE_KEY = "overlay.v1";
 const GAP = 8; // 面板和小图标之间
 const DRAG_PX = 4; // 按下后挪动超过这么多才算拖，不然算点
-const TABS = ["antiques", "items", "souvenirs"];
+const TABS = ["antiques", "items", "parts", "offer"];
 
 let front = true;
 let lastAt = 0;
@@ -203,20 +204,27 @@ function renderPanel(force = false) {
   $("tabs").hidden = false;
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
-  const counts = { antiques: h.antiques.length, items: h.items.length, souvenirs: h.exclusiveSouvenirs.length };
+  const counts = { antiques: h.antiques.length, items: h.items.length, parts: h.intermediates.length, offer: data.shared.offer.length };
   for (const b of document.querySelectorAll("#tabs button")) {
     b.classList.toggle("active", b.dataset.tab === state.tab);
     b.dataset.count = counts[b.dataset.tab] ?? "";
   }
 
-  if (state.tab === "souvenirs") body.replaceChildren(...souvenirs(h));
-  else body.replaceChildren(...(state.tab === "items" ? upgrades(h) : []), ...shop(state.tab === "items" ? h.items : h.antiques));
+  const targets = [...h.antiques, ...h.items];
+  if (state.tab === "antiques") body.replaceChildren(...shop(h.antiques, { targets }));
+  else if (state.tab === "items") body.replaceChildren(...shop(h.items, { targets }));
+  else if (state.tab === "parts") body.replaceChildren(...shop(byCost(h.intermediates), { targets }));
+  else body.replaceChildren(...offerNote(), ...shop(data.shared.offer, { targets, upgrades: h.offerUpgrades || {} }));
 }
+
+/** 中间件是推算出来的，游戏文件里没有顺序：按价格从低到高，和商店一样 */
+const byCost = (ids) => [...ids].sort((a, b) => (item(a).cost || 0) - (item(b).cost || 0));
 
 const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "miss");
 
-/** 商店式的一页：图标格子 + 选中那件的合成树。格子按游戏文件里的顺序，买了东西位置也不跳 */
-function shop(ids) {
+/** 商店式的一页：图标格子 + 选中那件的合成树。格子顺序固定，买了东西位置也不跳。
+ *  targets：本英雄的古董 + 装备，详情里列"能合成"用；upgrades：特惠页里本英雄会升级的那几件 */
+function shop(ids, { targets = [], upgrades = null } = {}) {
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel[state.tab];
   if (!trees.has(sel)) {
@@ -233,8 +241,8 @@ function shop(ids) {
         "button",
         {
           type: "button",
-          class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}`,
-          title: name(id),
+          class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}${upgrades?.[id] ? " up" : ""}`,
+          title: upgrades?.[id] ? `${name(id)}（本英雄买到会变成${name(upgrades[id])}）` : name(id),
           onclick: () => {
             state.sel[state.tab] = id;
             save();
@@ -245,11 +253,12 @@ function shop(ids) {
       );
     }),
   );
-  return [grid, sel ? detail(sel, trees.get(sel)) : null];
+  return [grid, sel ? detail(sel, trees.get(sel), { targets, upgrade: upgrades?.[sel], offer: !!upgrades }) : null];
 }
 
-/** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆 */
-function detail(id, tree) {
+/** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆。
+ *  下面再列它能合成本英雄的哪些古董、装备；特惠页还写特惠价和本英雄会升级成什么 */
+function detail(id, tree, { targets = [], upgrade = null, offer = false } = {}) {
   const done = owned.has(id);
   const alts = [];
   const node = (n, root = false) => {
@@ -261,16 +270,28 @@ function detail(id, tree) {
       { class: `tbox ${root ? `root${done ? " own" : ""}` : mark(n)}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
       el("span", { class: "tic" }, icon(n.id, root ? "ic-root" : "ic-node")),
       el("span", { class: "tn", text: it.name }),
-      own ? null : it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
+      own ? null : root && offer && it.cost ? offerPrice(it.cost) : it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
       !own && n.scroll ? el("span", { class: "tsc", text: `+卷轴 ${n.scroll}` }) : null,
     );
     const kids = !own && n.children ? el("div", { class: "kids" }, n.children.map((c) => el("div", { class: "tnode" }, node(c)))) : null;
     return [box, kids];
   };
+  const uses = targets.filter((tg) => tg !== id && contains(tg, id));
   return el(
     "div",
     { class: "detail" },
+    upgrade
+      ? el("div", { class: "note up-note" }, "本英雄买到会直接变成", icon(upgrade, "ic-sm"), el("b", { text: name(upgrade) }))
+      : null,
     el("div", { class: "tree" }, el("div", { class: "troot" }, node(tree, true))),
+    uses.length
+      ? el(
+          "div",
+          { class: "uses" },
+          el("span", { class: "uses-label", text: "能合成" }),
+          uses.map((u) => el("span", { class: "use", title: name(u) }, icon(u, "ic-sm"), el("span", { text: name(u) }))),
+        )
+      : null,
     alts.length
       ? el(
           "div",
@@ -281,53 +302,27 @@ function detail(id, tree) {
   );
 }
 
-/** 装备页最上面：本英雄的特惠升级（买特惠池里的某件会直接变成另一件） */
-function upgrades(h) {
-  const ups = Object.entries(h.offerUpgrades || {});
-  if (!ups.length) return [];
-  return [
-    el(
-      "div",
-      { class: "ups" },
-      el("span", { class: "ups-label", text: "特惠升级" }),
-      ups.map(([from, to]) =>
-        el("span", { class: "up", title: `${name(from)} → ${name(to)}` }, icon(from, "ic-sm"), el("span", { class: "arrow", text: "→" }), icon(to, "ic-sm"), el("span", { text: name(to) })),
-      ),
-    ),
-  ];
+/** target 的配方（往下所有层、所有配法）里有没有 part */
+function contains(target, part, depth = 0) {
+  const r = data.items[target]?.recipe;
+  if (!r || depth > 10) return false;
+  return r.some((route) => route.some((c) => c === part || contains(c, part, depth + 1)));
 }
 
-/** 纪念品页：专属纪念品的格子，下面是选中那个的效果 */
-function souvenirs(h) {
-  const ids = h.exclusiveSouvenirs;
-  if (!ids.length) return [el("p", { class: "empty", text: "这个英雄没有专属纪念品。" })];
-  const sel = ids.includes(state.sel.souvenirs) ? state.sel.souvenirs : ids[0];
-  const grid = el(
-    "div",
-    { class: "grid" },
-    ids.map((id) =>
-      el(
-        "button",
-        {
-          type: "button",
-          class: `cell sq${id === sel ? " sel" : ""}`,
-          title: name(id),
-          onclick: () => {
-            state.sel.souvenirs = id;
-            save();
-            renderPanel(true);
-          },
-        },
-        icon(id, "ic-cell"),
-      ),
-    ),
+/** 特惠价：游戏文件里的折扣是百分比（20 = 减 20%） */
+function offerPrice(cost) {
+  const d = data.shared.offerDiscount || 0;
+  return el(
+    "span",
+    { class: "tc offer-price" },
+    String(Math.round((cost * (100 - d)) / 100)),
+    el("s", { text: String(cost) }),
   );
-  const it = item(sel);
-  return [
-    el("div", { class: "section-title", text: "专属纪念品" }),
-    grid,
-    el("div", { class: "detail souvenir" }, el("div", { class: "s-name", text: it.name }), it.desc ? el("p", { class: "desc", text: it.desc }) : null),
-  ];
+}
+
+function offerNote() {
+  const d = data.shared.offerDiscount || 0;
+  return [el("div", { class: "section-title", text: `所有英雄共用，${(100 - d) / 10} 折。标 ↑ 的本英雄买到会直接变成另一件` })];
 }
 
 // ---------------------------------------------------------------- 数据
