@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/icon.png" width="96" alt="">
+
 # dota2-midwayofmadness-tools
 
 为 Dota 2 新活动 **Midway of Madness** 制作的辅助工具，分两部分：
@@ -16,7 +18,7 @@
   - 数据从本机游戏文件导出，见 [英雄池子的数据](docs/hero-pools.md)
 - [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（折叠着，用来摸清活动模式里 GSI 推了哪些字段）
 - [x] 对局录制：每局一个 `.jsonl.gz`，自定义玩法（活动）也录，见 [GSI 里能看到的活动数据](docs/gsi-dark-carnival.md)
-- [x] 覆盖层：Dota 在前台、在迷乱奇境对局里时，屏幕边上有个英雄头像小图标，按住能拖到任何位置，点一下展开面板：
+- [x] 覆盖层：Dota 在前台、在迷乱奇境对局里时，屏幕边上有个程序图标（马戏帐篷）样子的小图标，按住能拖到任何位置，点一下展开面板：
   - 四页：本英雄的古董池、装备池、配方中间件，以及商店限时特惠格子可能刷出的物品（标出本英雄会换成专属版本的几件）
   - 像商店一样：上面是图标格子，已合成的绿框打勾，已有一部分配件（含背包、储藏处）的角上有绿点
   - 点一个图标，下面画出它的合成树：成品在上、配件往下分叉，已有的绿框打勾、没有的调暗；再列出它能合成本英雄的哪些古董、装备
@@ -74,7 +76,7 @@ cargo clippy
   - `python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
   - `python tools/match_timeline.py <录制>...` 还原一局的过程：状态、阵亡、技能栏、小地图单位的出场时间
 - 更新池子数据和图标：游戏更新后跑 `python tools/export_pools.py`（自动找 Dota 安装目录，也可以 `--dota` 指定，十秒左右），提交新的 `ui/data/hero-pools.json` 和 `ui/img/`
-- 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
+- 程序图标（马戏帐篷）是 `tools/make_icons.py` 按几何定义画的，不依赖图形库；改图案后跑 `python tools/make_icons.py`，会重新生成 `src-tauri/icons/` 和覆盖层小图标 `ui/img/app-icon.png`。挑新图案时加 `--preview 目录` 先看各候选
 
 ## 声明
 

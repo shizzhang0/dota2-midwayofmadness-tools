@@ -2,7 +2,7 @@
  *  窗口也不抢焦点，点完直接按技能键就行。
  *
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
- *  小图标（当前英雄头像）按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、每页选中哪件都记在 localStorage。
+ *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、每页选中哪件都记在 localStorage。
  *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
  *  四页：本英雄的古董池、装备池、配方中间件（按配方推算），以及商店"限时特惠"格子可能刷出的物品。
  *  随便翻、随便查是桌面端的事。 */
@@ -176,17 +176,8 @@ window.addEventListener("resize", place);
 
 // ---------------------------------------------------------------- 内容
 
-function renderFab() {
-  const hero = last?.hero?.name;
-  const src = data && hero && heroIcon(data, hero);
-  const cur = fab.firstElementChild;
-  if (src && cur?.getAttribute("src") === src) return;
-  fab.replaceChildren(src ? el("img", { src, alt: "" }) : el("span", { class: "fab-mark", text: "?" }));
-}
-
 /** 英雄、身上物品变了才重画；force 时（点开、换分页、选另一件）一定重画 */
 function renderPanel(force = false) {
-  renderFab();
   const hero = last?.hero?.name;
   const h = data?.heroes[hero] || null;
   const key = `${hero}|${[...owned].map(([k, v]) => `${k}*${v}`).sort().join(",")}`;
