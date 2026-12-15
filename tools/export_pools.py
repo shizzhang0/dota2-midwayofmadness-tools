@@ -28,11 +28,12 @@ import re
 import sys
 from pathlib import Path
 
-from gamedata import kv1, kv3
+from gamedata import kv1, kv3, vtex
 from gamedata.vpk import Vpk
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / "ui" / "data" / "hero-pools.json"
+IMG_DIR = ROOT / "ui" / "img"
 DOTA_APPID = "570"
 ATTRS = {
     "DOTA_ATTRIBUTE_STRENGTH": "str",
@@ -211,10 +212,54 @@ def describe(item, defs, loc):
     return text.strip()
 
 
+def icon_path(item, defs):
+    """物品图标的位置：AbilityTextureName（没有就用物品名）去掉开头的 item_。
+    活动物品写的是 item_dark_carnival_game_mode/xxx，图标在 items/dark_carnival_game_mode/xxx；
+    有几个纪念品直接借用技能图标，写成 file://{images}/spellicons/bex_shriek.png"""
+    tex = defs.get(item, {}).get("AbilityTextureName") or item
+    if tex.startswith("file://{images}/"):
+        return "panorama/images/" + re.sub(r"\.png$", "", tex[len("file://{images}/"):]) + "_png.vtex_c"
+    tex = tex[len("item_"):] if tex.startswith("item_") else tex
+    return f"panorama/images/items/{tex}_png.vtex_c"
+
+
+def export_icons(game, items_out, heroes, defs, img_dir):
+    """物品、纪念品、英雄头像解成 PNG 放进 ui/img，JSON 里有图标的标 icon: true。
+    纪念品图是 128×128，界面上最大显示 48，缩成 64；物品 88×64、英雄 128×72 保持原样。
+    目录里这次没写到的旧图删掉，目录和 JSON 保持一致"""
+    jobs = [(it, icon_path(it, defs), img_dir / "items" / f"{it}.png", e) for it, e in items_out.items()]
+    jobs += [(h, f"panorama/images/heroes/{h}_png.vtex_c", img_dir / "heroes" / f"{h}.png", e) for h, e in heroes.items()]
+    written, missing = set(), []
+    for key, src, dst, entry in jobs:
+        if src in game.vpk:
+            res = game.vpk.read(src)
+        elif (game.addon / src).exists():  # 活动自己带的图
+            res = (game.addon / src).read_bytes()
+        else:
+            missing.append(key)
+            continue
+        try:
+            data = vtex.to_png(res, shrink_from=128)
+        except ValueError as e:
+            missing.append(f"{key}（{e}）")
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.exists() or dst.read_bytes() != data:
+            dst.write_bytes(data)
+        written.add(dst)
+        entry["icon"] = True
+    for sub in ("items", "heroes"):
+        for old in (img_dir / sub).glob("*.png"):
+            if old not in written:
+                old.unlink()
+    return len(written), missing
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dota", help="dota 2 beta 目录，默认从 Steam 的库列表里找")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--img", default=str(IMG_DIR), help="图标目录，默认 ui/img")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -314,6 +359,8 @@ def main():
                 lvl = defs.get(it, {}).get("ItemBaseLevel") or (re.search(r"_(\d)$", it) or [None, "1"])[1]
                 items_out[it]["name"] = f"{name} {lvl}"
 
+    n_icons, no_icon = export_icons(game, items_out, heroes, defs, Path(args.img))
+
     out = {
         "source": {
             "dotaVersion": game.steam_inf.get("ClientVersion"),
@@ -342,6 +389,7 @@ def main():
               + (f"  特惠升级 {len(h['offerUpgrades'])}" if h["offerUpgrades"] else ""))
     no_desc = [i for i, e in items_out.items()
                if (e.get("antique") or i.startswith("item_dark_carnival_relic_")) and not e.get("desc") and not e.get("stats")]
+    print(f"图标 {n_icons} 张 → {args.img}" + (f"，找不到的 {len(no_icon)} 个：{no_icon}" if no_icon else ""))
     if missing:
         print(f"没有中文名的 {len(missing)} 件：{missing}")
     if no_desc:

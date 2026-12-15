@@ -39,7 +39,7 @@ body.hidden .stack { opacity: 0; }
 }
 
 .panel {
-  width: 270px;
+  width: 290px;
   max-height: 56vh;
   overflow: hidden;
   padding: 8px 12px 10px;
@@ -51,7 +51,17 @@ body.hidden .stack { opacity: 0; }
 }
 .panel[hidden] { display: none; }
 
-.hero { font-size: 14px; font-weight: 600; color: #f6c448; }
+.hero { display: flex; align-items: center; gap: 8px; }
+.hero .portrait { width: 56px; height: 32px; border-radius: 4px; object-fit: cover; }
+.hero-name { font-size: 15px; font-weight: 600; color: #f6c448; }
+
+/* 物品图原图 88×64，纪念品 64×64（.sq） */
+.ic-lg, .ic-sm, .ic-xs { flex: none; border-radius: 3px; object-fit: cover; }
+.ic-lg { width: 44px; height: 32px; }
+.ic-sm { width: 26px; height: 19px; }
+.ic-sm.sq { width: 22px; height: 22px; }
+.ic-xs { width: 24px; height: 17px; border-radius: 2px; }
+.noimg { display: inline-block; background: rgba(255, 255, 255, 0.12); }
 
 .title {
   margin: 8px 0 3px;
@@ -60,12 +70,24 @@ body.hidden .stack { opacity: 0; }
   letter-spacing: .04em;
 }
 
-.row { margin-bottom: 5px; }
+.row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+.row-main { flex: 1; min-width: 0; }
 .row-head { display: flex; align-items: baseline; gap: 8px; }
 .row .name { font-weight: 600; }
 .row .pct { margin-left: auto; color: #f6c448; font-size: 12px; font-variant-numeric: tabular-nums; }
 .bar { height: 3px; margin: 2px 0 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
 .bar i { display: block; height: 100%; border-radius: 2px; background: #6fcf8e; }
-.miss { color: #b8afc6; font-size: 12px; }
+.miss { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; color: #b8afc6; font-size: 12px; }
+.miss-label { margin-right: 2px; }
+.miss-item { display: inline-flex; align-items: center; gap: 1px; }
+.miss-item b { color: #f3ecd9; font-size: 11px; font-weight: 600; }
+.gold { margin-left: auto; color: #f6c448; font-variant-numeric: tabular-nums; }
+.gold::after { content: " 金"; color: #9a90aa; }
 
-.names { color: #cfc6dc; font-size: 12px; }
+.icon-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.icon-item { display: flex; align-items: center; gap: 5px; min-width: 0; color: #cfc6dc; font-size: 12px; }
+.icon-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ups { display: flex; flex-direction: column; gap: 4px; }
+.up { display: flex; align-items: center; gap: 5px; color: #cfc6dc; font-size: 12px; }
+.arrow { color: #9a90aa; }

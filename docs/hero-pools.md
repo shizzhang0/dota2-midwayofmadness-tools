@@ -22,6 +22,19 @@
 `.vdata_c` 是 Source 2 编译过的 KV3 二进制，格式写在 `tools/gamedata/kv3.py` 开头。
 VPK 和 KV1 文本的读法在同目录的 `vpk.py`、`kv1.py`。
 
+## 图标
+
+同一个脚本顺带把图标解成 PNG 放进 `ui/img/`，JSON 里有图标的物品、英雄标 `"icon": true`：
+
+| 图标 | 来源 | 存成 |
+| --- | --- | --- |
+| 物品、古董 | VPK `panorama/images/items/<AbilityTextureName 去掉 item_>_png.vtex_c`，88×64 | `ui/img/items/<物品名>.png` |
+| 纪念品 | 同上，活动物品在 `items/dark_carnival_game_mode/` 下，128×128，缩成 64×64；有几个借用技能图标（`file://{images}/spellicons/…`） | `ui/img/items/<纪念品名>.png` |
+| 英雄头像 | VPK `panorama/images/heroes/<英雄>_png.vtex_c`，128×72 | `ui/img/heroes/<英雄>.png` |
+
+`.vtex_c` 大多是 DXT5，而且编译时做了 YCoCg 转换（R/G 存色度、B 存缩放、A 存亮度），解完要转回 RGB，
+不然颜色发绿发白。解法在 `tools/gamedata/vtex.py`。目录里这次没导出到的旧图会被删掉。
+
 ## 每个英雄有什么
 
 | JSON 字段 | 游戏文件里的字段 | 界面 |

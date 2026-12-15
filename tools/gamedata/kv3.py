@@ -118,6 +118,16 @@ class _Streams:
         return {k: s.left() for k, s in vars(self).items() if isinstance(s, _Stream) and s.left()}
 
 
+def strings(data):
+    """只取字符串表，不解结构。贴图的资源信息块里有还没支持的类型，但要找的标记都在字符串里"""
+    w = struct.unpack_from("<30I", data, 0)
+    if w[0] != MAGIC_V5 or w[5] != 1:
+        raise ValueError("不是 LZ4 压缩的 KV3 v5")
+    b1 = lz4_block(data[120:120 + w[19]], w[18])
+    n_strings = struct.unpack_from("<i", b1, _align(w[7], 4))[0]
+    return b1[:w[7]].split(b"\0")[:n_strings]
+
+
 def decode(data):
     w = struct.unpack_from("<30I", data, 0)
     if w[0] != MAGIC_V5:
