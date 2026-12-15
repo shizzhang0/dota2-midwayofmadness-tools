@@ -1,0 +1,347 @@
+"""从本机 Dota 2 游戏文件导出迷乱奇境（Dark Carnival 第二幕）每个英雄的固定池子，写成界面用的 JSON。
+
+用法：
+  python tools/export_pools.py                       自动找 Dota 安装目录，写到 ui/data/hero-pools.json
+  python tools/export_pools.py --dota "D:/SteamLibrary/steamapps/common/dota 2 beta"
+  python tools/export_pools.py --out 别的路径.json
+
+游戏更新后重新跑一遍、提交新的 JSON 就行。数据全部来自本机游戏文件：
+
+  game/dota/pak01_dir.vpk
+    scripts/dark_carnival_game_mode_item_pool.vdata_c   每个英雄的装备池、古董池、纪念品主池和弹性池
+    scripts/dark_carnival_game_mode.vdata_c             公共 8 折特惠池、按英雄的特惠升级、起始复活次数
+    scripts/npc/items.txt                               本体物品和配方
+    scripts/npc/heroes/<英雄>.txt                        主属性
+    resource/localization/*_schinese.txt                中文名
+  game/dota_addons/dark_carnival
+    scripts/npc/npc_items_custom.txt                    活动物品、古董和配方（覆盖本体）
+    scripts/npc/npc_items_relics.txt                    纪念品
+    resource/addon_schinese.txt                         活动物品的中文名和描述
+
+"配方中间件"不是游戏文件直接写的：把英雄的装备池、古董池和特惠升级按配方一层层展开，
+展开出来、自己也能合成的那些就是。基础配件（没有配方的）不列。
+"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+from gamedata import kv1, kv3
+from gamedata.vpk import Vpk
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_OUT = ROOT / "ui" / "data" / "hero-pools.json"
+DOTA_APPID = "570"
+ATTRS = {
+    "DOTA_ATTRIBUTE_STRENGTH": "str",
+    "DOTA_ATTRIBUTE_AGILITY": "agi",
+    "DOTA_ATTRIBUTE_INTELLECT": "int",
+    "DOTA_ATTRIBUTE_ALL": "all",
+}
+# 描述里会引用的、不在 AbilityValues 里的顶层字段
+TOP_LEVEL_VALUES = ("AbilityCooldown", "AbilityManaCost", "AbilityCastRange", "AbilityDuration",
+                    "AbilityChannelTime", "AbilityCastPoint", "AbilityCharges", "AbilityChargeRestoreTime")
+
+
+def find_dota():
+    """Steam 安装目录（注册表）→ libraryfolders.vdf → 装了 570 的那个库"""
+    candidates = []
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            steam = Path(winreg.QueryValueEx(k, "SteamPath")[0])
+        lib_file = steam / "steamapps" / "libraryfolders.vdf"
+        if lib_file.exists():
+            libs = kv1.first_block(kv1.load_bytes(lib_file.read_bytes()))
+            for lib in libs.values():
+                if isinstance(lib, dict) and DOTA_APPID in (lib.get("apps") or {}):
+                    candidates.append(Path(lib["path"]))
+        candidates.append(steam)
+    except OSError:
+        pass
+    candidates.append(Path("C:/Program Files (x86)/Steam"))
+    for lib in candidates:
+        d = lib / "steamapps" / "common" / "dota 2 beta"
+        if (d / "game" / "dota" / "pak01_dir.vpk").exists():
+            return d
+    sys.exit("没找到 Dota 2 安装目录，用 --dota 指定（到 dota 2 beta 这一层）")
+
+
+class Game:
+    def __init__(self, dota_dir):
+        game = Path(dota_dir) / "game"
+        self.vpk = Vpk(game / "dota" / "pak01_dir.vpk")
+        self.addon = game / "dota_addons" / "dark_carnival"
+        if not self.addon.exists():
+            sys.exit(f"没有活动目录 {self.addon}：先在 Dota 里进一次迷乱奇境让它下载")
+        self.steam_inf = dict(re.findall(r"^(\w+)=(.*?)\s*$", (game / "dota" / "steam.inf").read_text(), re.M))
+
+    def vdata(self, path):
+        return kv3.load(self.vpk.read(path))
+
+    def kv(self, path):
+        """VPK 里的路径或者活动目录下的相对路径"""
+        raw = self.vpk.read(path) if path in self.vpk else (self.addon / path).read_bytes()
+        return kv1.first_block(kv1.load_bytes(raw))
+
+
+def load_strings(game):
+    """中文文本，key 统一小写（同一个物品的名字和描述 key 大小写不一致：Ability / ability）"""
+    loc = {}
+    for path in ("resource/localization/abilities_schinese.txt",
+                 "resource/localization/dota_schinese.txt",
+                 "resource/localization/dark_carnival_game_mode_schinese.txt",
+                 "resource/addon_schinese.txt"):
+        tokens = game.kv(path).get("Tokens", {})
+        # 有的 key 带语法标记后缀：npc_dota_hero_crystal_maiden:n
+        loc.update((k.lower().split(":")[0], v) for k, v in tokens.items() if isinstance(v, str))
+    return loc
+
+
+def load_items(game):
+    """物品定义：本体 → 活动物品（覆盖本体）→ 纪念品"""
+    defs = {}
+    for path in ("scripts/npc/items.txt", "scripts/npc/npc_items_custom.txt", "scripts/npc/npc_items_relics.txt"):
+        defs.update((k, v) for k, v in game.kv(path).items() if isinstance(v, dict))
+    return defs
+
+
+def load_recipes(defs):
+    """产物 → {routes: [[配件...], ...], scroll: 卷轴价格}。配件名后面的 * 表示任意等级，去掉"""
+    recipes = {}
+    for d in defs.values():
+        result, reqs = d.get("ItemResult"), d.get("ItemRequirements")
+        if not result or not isinstance(reqs, dict):
+            continue
+        routes = [[c.rstrip("*") for c in r.split(";") if c] for r in reqs.values()]
+        r = recipes.setdefault(result, {"routes": [], "scroll": int(d.get("ItemCost") or 0)})
+        r["routes"] += [x for x in routes if x not in r["routes"]]
+    return recipes
+
+
+def closure(roots, recipes):
+    seen, stack = set(), list(roots)
+    while stack:
+        it = stack.pop()
+        if it in seen:
+            continue
+        seen.add(it)
+        for route in recipes.get(it, {}).get("routes", []):
+            stack += route
+    return seen
+
+
+def item_cost(item, defs, recipes, memo={}):
+    if item not in memo:
+        memo[item] = 0  # 防环
+        own = int(defs.get(item, {}).get("ItemCost") or 0)
+        r = recipes.get(item)
+        if own or not r:
+            memo[item] = own
+        else:
+            memo[item] = sum(item_cost(c, defs, recipes) for c in r["routes"][0]) + r["scroll"]
+    return memo[item]
+
+
+def ability_values(d):
+    """AbilityValues（新格式）和 AbilitySpecial（旧格式）→ {小写名: "60/70/80"}"""
+    vals = {}
+    for k, v in (d.get("AbilityValues") or {}).items():
+        if isinstance(v, dict):
+            v = v.get("value")
+        if isinstance(v, str):
+            vals[k.lower()] = v
+    for entry in (d.get("AbilitySpecial") or {}).values():
+        if isinstance(entry, dict):
+            for k, v in entry.items():
+                if k not in ("var_type", "LinkedSpecialBonus") and isinstance(v, str):
+                    vals.setdefault(k.lower(), v)
+    for k in TOP_LEVEL_VALUES:
+        if isinstance(d.get(k), str):
+            vals.setdefault(k.lower(), d[k])
+    # 多等级的写成 10/20/30，每级一样的只写一个
+    return {k: v.split()[0] if len(set(v.split())) == 1 else "/".join(v.split()) for k, v in vals.items() if v.split()}
+
+
+def stat_lines(item, defs, loc):
+    """属性加成那几行："+$armor" → "+20 护甲"，"%+$evasion" → "+15% 闪避"。
+    只要 + / - 开头的（属性加成），"每秒伤害：" 这种说明里已经有了"""
+    lines = []
+    for key, value in ability_values(defs.get(item, {})).items():
+        label = loc.get(f"dota_tooltip_ability_{item}_{key}")
+        if not label:
+            continue
+        pct = label.startswith("%")
+        label = re.sub(r"<[^>]+>", "", label.lstrip("%")).strip()
+        if label[:1] not in ("+", "-"):
+            continue
+        sign = "" if value.startswith("-") else label[0]
+        label = re.sub(r"\$(\w+)", lambda m: loc.get(f"dota_ability_variable_{m.group(1)}", m.group(1)), label[1:])
+        lines.append(f"{sign}{value}{'%' if pct else ''} {label.strip()}")
+    return lines
+
+
+def describe(item, defs, loc):
+    """活动物品的中文描述：填好 %数值%，去掉 HTML 标签，<br> 换成换行"""
+    tpl = loc.get(f"dota_tooltip_ability_{item}_description")
+    if not tpl:
+        return None
+    vals = ability_values(defs.get(item, {}))
+
+    def fill(m):
+        name = (m.group(1) or m.group(2) or "").lower()
+        if not name:
+            return "%"
+        return vals.get(name, "?")
+
+    text = re.sub(r"%(\w*)%|\{s:(\w+)\}", fill, tpl)
+    text = re.sub(r"<br\s*/?>|</h1>", "\n", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--dota", help="dota 2 beta 目录，默认从 Steam 的库列表里找")
+    ap.add_argument("--out", default=str(DEFAULT_OUT))
+    args = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+
+    game = Game(args.dota or find_dota())
+    loc = load_strings(game)
+    defs = load_items(game)
+    recipes = load_recipes(defs)
+
+    pools = game.vdata("scripts/dark_carnival_game_mode_item_pool.vdata_c")
+    modes = {k: v for k, v in game.vdata("scripts/dark_carnival_game_mode.vdata_c").items()
+             if isinstance(v, dict) and "m_LimitedTimeOfferItems" in v}
+    if len(modes) != 1:
+        sys.exit(f"游戏模式定义不止一个，脚本得改：{list(modes)}")
+    mode_name, mode = next(iter(modes.items()))
+    offer = mode["m_LimitedTimeOfferItems"]["m_vecItemNames"]
+    upgrades = {base: u["m_mapHeroToUpgrade"] for base, u in mode["m_mapLimitedTimeOfferUpgrades"].items()}
+
+    lists = lambda h, k: list((h.get(k) or {}).get("m_vecItemNames", []))
+    raw_heroes = [h for h in pools.values() if isinstance(h, dict) and "m_sHeroName" in h]
+
+    souvenir_heroes = {}
+    for h in raw_heroes:
+        for s in set(lists(h, "m_Souvenirs") + lists(h, "m_FlexSouvenirPool")):
+            souvenir_heroes.setdefault(s, set()).add(h["m_sHeroName"])
+
+    heroes, referenced = {}, set(offer)
+    for h in raw_heroes:
+        hero = h["m_sHeroName"]
+        hero_kv = game.kv(f"scripts/npc/heroes/{hero}.txt").get(hero, {})
+        mine = {base: by_hero[hero] for base, by_hero in upgrades.items() if hero in by_hero}
+        items, antiques = lists(h, "m_Items"), lists(h, "m_Antiques")
+        roots = items + antiques + list(mine.values())
+        reach = closure(roots, recipes)
+        mids = [i for i in reach if i not in roots and i in recipes and not i.startswith("item_recipe")]
+        mids.sort(key=lambda i: (-item_cost(i, defs, recipes), i))
+        souvenirs, flex = lists(h, "m_Souvenirs"), lists(h, "m_FlexSouvenirPool")
+        heroes[hero] = {
+            "name": loc.get(hero, hero),
+            "attr": ATTRS.get(hero_kv.get("AttributePrimary"), ""),
+            "items": items,
+            "antiques": antiques,
+            "intermediates": mids,
+            "offerUpgrades": mine,
+            "souvenirs": souvenirs,
+            "flexSouvenirs": flex,
+            "exclusiveSouvenirs": [s for s in souvenirs + flex if souvenir_heroes[s] == {hero}],
+        }
+        referenced |= reach | set(souvenirs) | set(flex)
+        for up in mine.values():
+            referenced |= closure([up], recipes)
+    referenced |= closure(offer, recipes)
+
+    every = lambda key: [i for i in lists(raw_heroes[0], key) if all(i in lists(h, key) for h in raw_heroes)]
+
+    items_out, missing = {}, []
+    for it in sorted(referenced):
+        if it.startswith("item_recipe"):
+            continue
+        d = defs.get(it, {})
+        name = loc.get(f"dota_tooltip_ability_{it}")
+        if not name:
+            missing.append(it)
+        entry = {"name": name or it}
+        cost = item_cost(it, defs, recipes)
+        if cost and not it.startswith("item_dark_carnival_relic_"):
+            entry["cost"] = cost
+        if it in recipes:
+            entry["recipe"] = recipes[it]["routes"]
+            if recipes[it]["scroll"]:
+                entry["scroll"] = recipes[it]["scroll"]
+        if d.get("IsAntique") == "1":
+            entry["antique"] = True
+        if it.startswith(("item_dc_", "item_dark_carnival_")) or d.get("IsAntique") == "1":
+            if not it.startswith("item_dark_carnival_relic_"):
+                stats = stat_lines(it, defs, loc)
+                if stats:
+                    entry["stats"] = stats
+            desc = describe(it, defs, loc)
+            if desc:
+                entry["desc"] = desc
+        items_out[it] = entry
+
+    # 重名的分开：活动版（item_dc_宽容之靴 和本体 item_宽容之靴）加"活动版"，
+    # 剩下的是等级链（达贡 1~5、死灵书 1~3），加等级
+    by_name = {}
+    for it, e in items_out.items():
+        by_name.setdefault(e["name"], []).append(it)
+    for name, ids in by_name.items():
+        if len(ids) < 2:
+            continue
+        for it in ids:
+            if it.startswith("item_dc_") and "item_" + it[len("item_dc_"):] in ids:
+                items_out[it]["name"] = f"{name}（活动版）"
+        rest = [it for it in ids if items_out[it]["name"] == name]
+        if len(rest) > 1:
+            for it in rest:
+                lvl = defs.get(it, {}).get("ItemBaseLevel") or (re.search(r"_(\d)$", it) or [None, "1"])[1]
+                items_out[it]["name"] = f"{name} {lvl}"
+
+    out = {
+        "source": {
+            "dotaVersion": game.steam_inf.get("ClientVersion"),
+            "versionDate": game.steam_inf.get("VersionDate"),
+            "mode": mode_name,
+        },
+        "shared": {
+            "offer": offer,
+            "offerDiscount": mode.get("m_flLimitedTimeOfferPriceDiscount"),
+            "allHeroItems": every("m_Items"),
+            "allHeroAntiques": every("m_Antiques"),
+            "startingRespawns": mode.get("m_nPlayerStartingRespawns"),
+        },
+        "heroes": heroes,
+        "items": items_out,
+    }
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    print(f"Dota {out['source']['dotaVersion']}（{out['source']['versionDate']}），模式 {mode_name}")
+    print(f"{len(heroes)} 个英雄，{len(items_out)} 件物品 → {out_path}（{out_path.stat().st_size // 1024} KB）")
+    for hero, h in heroes.items():
+        print(f"  {h['name']:<8} 装备 {len(h['items']):>2}  古董 {len(h['antiques']):>2}  中间件 {len(h['intermediates']):>2}"
+              f"  纪念品 {len(h['souvenirs'])}+{len(h['flexSouvenirs'])}（专属 {len(h['exclusiveSouvenirs'])}）"
+              + (f"  特惠升级 {len(h['offerUpgrades'])}" if h["offerUpgrades"] else ""))
+    no_desc = [i for i, e in items_out.items()
+               if (e.get("antique") or i.startswith("item_dark_carnival_relic_")) and not e.get("desc") and not e.get("stats")]
+    if missing:
+        print(f"没有中文名的 {len(missing)} 件：{missing}")
+    if no_desc:
+        print(f"古董 / 纪念品没有描述的 {len(no_desc)} 件：{no_desc}")
+    unfilled = [i for i, e in items_out.items() if "?" in e.get("desc", "")]
+    if unfilled:
+        print(f"描述里有数值没填上的 {len(unfilled)} 件：{unfilled[:10]}")
+
+
+if __name__ == "__main__":
+    main()
