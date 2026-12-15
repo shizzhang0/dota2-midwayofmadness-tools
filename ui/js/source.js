@@ -30,16 +30,3 @@ export function reportErrors() {
 
 /** 多久没收到包就算断开。GSI 配置里 heartbeat 是 10 秒，留 5 秒余量 */
 export const STALE_MS = 15000;
-
-/** `DOTA_GAMERULES_STATE_GAME_IN_PROGRESS` → `GAME_IN_PROGRESS` */
-export function shortState(s) {
-  return typeof s === "string" ? s.replace(/^DOTA_GAMERULES_STATE_/, "") : "";
-}
-
-/** 游戏时钟（秒，号角为 0，号角前是负数）→ `-0:45` / `12:34` */
-export function formatClock(sec) {
-  if (typeof sec !== "number") return "";
-  const sign = sec < 0 ? "-" : "";
-  const a = Math.abs(Math.trunc(sec));
-  return `${sign}${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`;
-}

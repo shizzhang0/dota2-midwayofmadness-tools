@@ -1,5 +1,5 @@
 /** 浏览器里打开页面时用的假数据：一秒一包，时钟往前走。只用来调界面，正式版走不到这里。
- *  字段挑的是 GSI 里常见的那几个，不代表活动模式真实推什么——那要看实际录下来的包。 */
+ *  只有 GSI 配置里开着的那几段：provider、map、hero、items（见 src-tauri/src/gsicfg.rs）。 */
 
 export function fakeInvoke(cmd) {
   switch (cmd) {
@@ -10,8 +10,6 @@ export function fakeInvoke(cmd) {
         listenError: null,
         cfg: { ok: true, changed: false, path: "（浏览器预览，假数据）", message: "配置已是最新" },
       };
-    case "record_status":
-      return { dir: "（浏览器预览）", current: "raw_1797230000_m9135444714.jsonl.gz", packets: 120, files: 3, bytes: 12_345_678 };
     case "dota_front":
       return true;
     default:
@@ -45,7 +43,6 @@ function fakePacket(clock) {
       paused: false,
       customgamename: "C:\\Program Files (x86)\\Steam\\steamapps\\common\\dota 2 beta\\game\\dota_addons\\dark_carnival",
     },
-    player: { name: "fake", activity: "playing", kills: 0, deaths: 0, assists: 0, gold: 600 },
     hero: { name: "npc_dota_hero_axe", level: 1, alive: true },
     items: {
       slot0: slot("item_power_treads"),

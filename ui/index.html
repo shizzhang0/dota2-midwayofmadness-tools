@@ -10,37 +10,12 @@
 <body>
   <header class="top">
     <h1>Midway of Madness 工具</h1>
-    <span class="pill" id="conn">未连接</span>
+    <span class="pill" id="conn" title="收到 Dota 推来的 GSI 数据时显示“Dota 已连接”。覆盖层要在「无边框窗口」显示模式下才看得到">未连接</span>
   </header>
+  <p class="notice" id="notice" hidden></p>
 
   <main>
-    <section class="card">
-      <h2>GSI 连接</h2>
-      <dl class="kv">
-        <dt>监听端口</dt><dd id="listen">检查中…</dd>
-        <dt>配置文件</dt><dd id="cfg">检查中…</dd>
-        <dt>收到数据</dt><dd id="packets">还没有</dd>
-        <dt>录制</dt><dd id="rec">检查中…</dd>
-      </dl>
-      <button type="button" class="btn" id="open-rec">打开录制目录</button>
-      <p class="hint">
-        Dota 只在启动时读 GSI 配置，配置文件第一次写入后要重启 Dota。
-        显示模式用「无边框窗口」，覆盖层才看得到。
-      </p>
-    </section>
-
-    <section class="card">
-      <h2>当前对局</h2>
-      <dl class="kv">
-        <dt>模式</dt><dd id="g-mode">—</dd>
-        <dt>状态</dt><dd id="g-state">—</dd>
-        <dt>时间</dt><dd id="g-clock">—</dd>
-        <dt>英雄</dt><dd id="g-hero">—</dd>
-        <dt>比赛 ID</dt><dd id="g-match">—</dd>
-      </dl>
-    </section>
-
-    <section class="card wide pools">
+    <section class="card pools">
       <div class="row">
         <h2>英雄查询</h2>
       </div>
@@ -55,15 +30,6 @@
       <div id="pool-body"></div>
       <p class="hint" id="pool-source"></p>
     </section>
-
-    <details class="card wide raw">
-      <summary class="row">
-        <h2>原始数据</h2>
-        <span class="sections" id="sections"></span>
-      </summary>
-      <label class="toggle"><input type="checkbox" id="pause"> 暂停刷新</label>
-      <pre id="raw">还没有收到数据</pre>
-    </details>
   </main>
 </body>
 </html>

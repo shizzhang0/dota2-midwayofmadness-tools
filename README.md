@@ -16,8 +16,7 @@
   - 商店池：古董（配方、属性、效果）、本英雄装备池、按配方推算的中间件、限时特惠可能刷出的物品和本英雄会换成的专属版本
   - 纪念品：主池、弹性池，标出本英雄专属的，带效果说明
   - 数据从本机游戏文件导出，见 [英雄池子的数据](docs/hero-pools.md)
-- [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（折叠着，用来摸清活动模式里 GSI 推了哪些字段）
-- [x] 对局录制：每局一个 `.jsonl.gz`，自定义玩法（活动）也录，见 [GSI 里能看到的活动数据](docs/gsi-dark-carnival.md)
+- [x] 主窗口右上角显示 Dota 连没连上；GSI 端口监听失败、配置写不进去、配置刚写入还没收到数据时，在顶上提示一行
 - [x] 覆盖层：Dota 在前台、在迷乱奇境对局里时，屏幕边上有个程序图标（马戏帐篷）样子的小图标，按住能拖到任何位置，点一下展开面板：
   - 四页：本英雄的古董池、装备池、配方中间件，以及商店限时特惠格子可能刷出的物品（标出本英雄会换成专属版本的几件）
   - 像商店一样：上面是图标格子，已合成的绿框打勾，已有一部分配件（含背包、储藏处）的角上有绿点
@@ -44,7 +43,7 @@
 | 桌面框架 | [Tauri 2](https://tauri.app/)（Rust 后端 + WebView2 前端） |
 | 前端 | `ui/` 下的原生 HTML/CSS/JS（ES 模块），不打包，编译期嵌进 exe |
 | 游戏内覆盖层 | 铺满主显示器的透明、无边框、置顶、不抢焦点的窗口；轮询鼠标位置，只在图标和面板上关掉鼠标穿透；按 `dota2.exe` 是否在前台决定显示 |
-| 游戏数据 | Dota 2 官方 Game State Integration：游戏把状态 POST 到 `127.0.0.1:2123`，Rust 后端校验 token 后转发给前端 |
+| 游戏数据 | Dota 2 官方 Game State Integration：游戏把状态 POST 到 `127.0.0.1:2123`，Rust 后端校验 token 后转发给前端。只要 `map`、`hero`、`items` 三段：认出迷乱奇境，拿到选的英雄和装备栏、背包、储藏处里的物品 |
 | 池子数据 | `tools/export_pools.py` 读本机游戏文件，导出成 `ui/data/hero-pools.json` 随程序打包 |
 | 图标 | 同一个脚本从游戏文件里解出物品、纪念品、英雄头像，存成 `ui/img/` 下的 PNG 随程序打包 |
 
@@ -70,9 +69,8 @@ cargo clippy
   （假装在打迷乱奇境：斧王，身上带几件古董配件）
 - 不开游戏测试 GSI：程序运行时往 `http://127.0.0.1:2123/` POST 一段带 `"auth":{"token":"dota2-midwayofmadness-tools"}` 的 JSON
 - 日志：`%APPDATA%\io.github.shizzhang0.dota2-midwayofmadness-tools\logs\app.log`
-- 对局录制：同一目录下的 `records\raw_<秒>_m<比赛ID>.jsonl.gz`，一行一包，格式和 dota2-game-helper2 的录制相同。
-  进入对局（有比赛 ID）自动开始，换局、回主菜单、40 秒没数据、程序退出时收尾
-- 分析录制（看到的结果记在 [docs/gsi-dark-carnival.md](docs/gsi-dark-carnival.md)）：
+- 程序不录制对局。活动模式里 GSI 推哪些字段，开发初期录了两局摸清了，结论在 [docs/gsi-dark-carnival.md](docs/gsi-dark-carnival.md)；
+  录制代码在 git 历史里（`src-tauri/src/record.rs`）。分析脚本留着，读的是 dota2-game-helper2 格式的录制：
   - `python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
   - `python tools/match_timeline.py <录制>...` 还原一局的过程：状态、阵亡、技能栏、小地图单位的出场时间
 - 更新池子数据和图标：游戏更新后跑 `python tools/export_pools.py`（自动找 Dota 安装目录，也可以 `--dota` 指定，十秒左右），提交新的 `ui/data/hero-pools.json` 和 `ui/img/`

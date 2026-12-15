@@ -92,12 +92,10 @@ pub fn spawn(app: AppHandle) {
                     continue;
                 }
             }
-            // token 认完就拿掉，录制和前端都用不着
+            // token 认完就拿掉，前端用不着
             if let Some(o) = v.as_object_mut() {
                 o.remove("auth");
             }
-            // 传解析好的 Value：录制要压成一行（Dota 推来的 body 是带缩进的多行 JSON），换局要读 matchid
-            crate::record::write(&v);
             let _ = app.emit("gsi", v);
         }
     });
