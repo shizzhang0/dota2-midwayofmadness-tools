@@ -172,7 +172,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
 .alts { margin-top: 8px; color: #8d8399; font-size: 11px; }
 
-/* 能合成、特惠 */
+/* 能合成、限时特惠 */
 .uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
 .uses-label, .note { color: #9a90aa; font-size: 11px; }
 .use { display: inline-flex; align-items: center; gap: 4px; }
@@ -180,8 +180,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .ic-sm.sq { width: 17px; height: 17px; }
 .note { display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 8px; }
 .note b { color: #f6c448; font-size: 12px; }
-.offer-price { display: inline-flex; gap: 5px; align-items: baseline; }
-.offer-price s { color: #8d8399; font-size: 11px; }
 .cell.up::before {
   content: "↑";
   position: absolute;

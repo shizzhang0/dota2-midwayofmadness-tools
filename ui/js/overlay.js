@@ -4,7 +4,7 @@
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
  *  小图标（当前英雄头像）按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、每页选中哪件都记在 localStorage。
  *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
- *  四页：本英雄的古董池、装备池、配方中间件（按配方推算），和所有英雄共用的特惠池。
+ *  四页：本英雄的古董池、装备池、配方中间件（按配方推算），以及商店"限时特惠"格子可能刷出的物品。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, itemIcon, heroIcon } from "./pooldata.js";
@@ -242,7 +242,7 @@ function shop(ids, { targets = [], upgrades = null } = {}) {
         {
           type: "button",
           class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}${upgrades?.[id] ? " up" : ""}`,
-          title: upgrades?.[id] ? `${name(id)}（本英雄买到会变成${name(upgrades[id])}）` : name(id),
+          title: upgrades?.[id] ? `${name(id)}（本英雄会换成${name(upgrades[id])}）` : name(id),
           onclick: () => {
             state.sel[state.tab] = id;
             save();
@@ -253,12 +253,12 @@ function shop(ids, { targets = [], upgrades = null } = {}) {
       );
     }),
   );
-  return [grid, sel ? detail(sel, trees.get(sel), { targets, upgrade: upgrades?.[sel], offer: !!upgrades }) : null];
+  return [grid, sel ? detail(sel, trees.get(sel), { targets, upgrade: upgrades?.[sel] }) : null];
 }
 
 /** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆。
- *  下面再列它能合成本英雄的哪些古董、装备；特惠页还写特惠价和本英雄会升级成什么 */
-function detail(id, tree, { targets = [], upgrade = null, offer = false } = {}) {
+ *  下面再列它能合成本英雄的哪些古董、装备；限时特惠页还写本英雄会换成什么 */
+function detail(id, tree, { targets = [], upgrade = null } = {}) {
   const done = owned.has(id);
   const alts = [];
   const node = (n, root = false) => {
@@ -270,7 +270,7 @@ function detail(id, tree, { targets = [], upgrade = null, offer = false } = {}) 
       { class: `tbox ${root ? `root${done ? " own" : ""}` : mark(n)}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
       el("span", { class: "tic" }, icon(n.id, root ? "ic-root" : "ic-node")),
       el("span", { class: "tn", text: it.name }),
-      own ? null : root && offer && it.cost ? offerPrice(it.cost) : it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
+      own ? null : it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
       !own && n.scroll ? el("span", { class: "tsc", text: `+卷轴 ${n.scroll}` }) : null,
     );
     const kids = !own && n.children ? el("div", { class: "kids" }, n.children.map((c) => el("div", { class: "tnode" }, node(c)))) : null;
@@ -281,7 +281,7 @@ function detail(id, tree, { targets = [], upgrade = null, offer = false } = {}) 
     "div",
     { class: "detail" },
     upgrade
-      ? el("div", { class: "note up-note" }, "本英雄买到会直接变成", icon(upgrade, "ic-sm"), el("b", { text: name(upgrade) }))
+      ? el("div", { class: "note up-note" }, "本英雄会换成", icon(upgrade, "ic-sm"), el("b", { text: name(upgrade) }))
       : null,
     el("div", { class: "tree" }, el("div", { class: "troot" }, node(tree, true))),
     uses.length
@@ -309,20 +309,9 @@ function contains(target, part, depth = 0) {
   return r.some((route) => route.some((c) => c === part || contains(c, part, depth + 1)));
 }
 
-/** 特惠价：游戏文件里的折扣是百分比（20 = 减 20%） */
-function offerPrice(cost) {
-  const d = data.shared.offerDiscount || 0;
-  return el(
-    "span",
-    { class: "tc offer-price" },
-    String(Math.round((cost * (100 - d)) / 100)),
-    el("s", { text: String(cost) }),
-  );
-}
-
+/** 限时特惠：商店每次只有一个格子、刷什么和多少钱都不一定，所以只列可能刷出的物品，不写价格 */
 function offerNote() {
-  const d = data.shared.offerDiscount || 0;
-  return [el("div", { class: "section-title", text: `所有英雄共用，${(100 - d) / 10} 折。标 ↑ 的本英雄买到会直接变成另一件` })];
+  return [el("div", { class: "section-title", text: "商店的限时特惠格子可能刷出这些（每次不一定）。标 ↑ 的本英雄会换成专属版本" })];
 }
 
 // ---------------------------------------------------------------- 数据
