@@ -37,49 +37,35 @@ export function ownedItems(gsiItems) {
   return owned;
 }
 
-/** 用身上已有的东西去凑 target 的配方，算凑了多少。
+/** target 的合成路径，标出身上已有的部分。
  *
- *  从 target 往下拆：身上有这件就直接用掉；没有就按它的配方再往下拆（几条配方取凑得最多的那条）。
- *  一整棵子树一件都没有时，缺的记成这棵子树的根（"还差以太透镜"，而不是把以太透镜的配件全列出来）。
- *  同一件配件只能用一次（两件古董都要同一件时，分别算各自的进度，互不影响）。
+ *  从 target 往下拆：身上有这件就直接用掉、标成已有，不再往下拆；没有就按它的配方继续拆，
+ *  几条配方取已有部分最值钱的那条，别的配方里不一样的配件记在 alts（"可换 X / Y"）。
+ *  同一件东西只能用一次：配方要两件同样的配件、身上只有一件时，只标一件。
+ *  不同目标之间互不影响（两件古董都要同一件配件时，两边都标已有）。
  *
- *  → { have: 已经凑到的金币, total: 总价, missing: [还差的物品], scroll: 还差的卷轴钱 } */
-export function recipeProgress(target, items, owned) {
-  const pool = new Map(owned);
-  const total = items[target]?.cost || 0;
-  const r = need(target, pool, items, 0, true);
-  return { have: r.have, total, missing: r.missing, scroll: r.scroll };
+ *  → 节点 { id, owned, value: 这棵子树里已有部分的金币,
+ *          children?: [子节点], scroll?: 卷轴金币, alts?: [可替换的配件] }
+ *    身上有的、或者是基础物品（没有配方）的节点没有 children */
+export function buildTree(target, items, owned) {
+  return node(target, new Map(owned), items, 0, true);
 }
 
-function need(id, pool, items, depth, top = false) {
+function node(id, pool, items, depth, top = false) {
   if (!top && pool.get(id) > 0) {
     pool.set(id, pool.get(id) - 1);
-    return { have: items[id]?.cost || 0, missing: [], scroll: 0 };
+    return { id, owned: true, value: items[id]?.cost || 0 };
   }
   const it = items[id];
-  if (!it?.recipe || depth > 10) return { have: 0, missing: [id], scroll: 0 };
+  if (!it?.recipe || depth > 10) return { id, owned: false, value: 0 };
   let best = null;
   for (const route of it.recipe) {
     const trial = new Map(pool);
-    const res = { have: 0, missing: [], scroll: it.scroll || 0 };
-    for (const c of route) {
-      const sub = need(c, trial, items, depth + 1);
-      res.have += sub.have;
-      res.missing.push(...sub.missing);
-      res.scroll += sub.scroll;
-    }
-    if (!best || res.have > best.res.have) best = { res, trial };
+    const children = route.map((c) => node(c, trial, items, depth + 1));
+    const value = children.reduce((s, c) => s + c.value, 0);
+    if (!best || value > best.value) best = { route, children, value, trial };
   }
-  if (!top && best.res.have === 0) return { have: 0, missing: [id], scroll: 0 };
   for (const [k, v] of best.trial) pool.set(k, v);
-  return best.res;
-}
-
-/** 一组目标里已经开始凑的（have > 0、还没合成），按完成度从高到低 */
-export function inProgress(targets, items, owned) {
-  return targets
-    .filter((id) => !owned.has(id))
-    .map((id) => ({ id, ...recipeProgress(id, items, owned) }))
-    .filter((p) => p.have > 0 && p.total > 0)
-    .sort((a, b) => b.have / b.total - a.have / a.total || a.total - b.total);
+  const alts = [...new Set(it.recipe.flat().filter((c) => !best.route.includes(c)))];
+  return { id, owned: false, value: best.value, children: best.children, scroll: it.scroll || 0, alts };
 }

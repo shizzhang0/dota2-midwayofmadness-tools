@@ -3,6 +3,7 @@
 mod foreground;
 mod gsi;
 mod gsicfg;
+mod hittest;
 mod log;
 mod record;
 
@@ -26,7 +27,8 @@ fn main() {
             log::init(app.handle()); // 必须最先，否则其他模块的启动日志会丢
             logf!(Level::Info, "[app] 启动 v{}", env!("CARGO_PKG_VERSION"));
 
-            // 覆盖层铺满主显示器、整窗鼠标穿透。内容由前端按"Dota 在前台 + 在对局里"决定显不显示
+            // 覆盖层铺满主显示器、先整窗鼠标穿透；只有小图标和面板吃鼠标，由 hittest.rs 按鼠标位置切。
+            // 内容由前端按"Dota 在前台 + 在迷乱奇境对局里"决定显不显示
             let ov = app.get_webview_window("overlay").unwrap();
             if let Some(mon) = ov.primary_monitor()? {
                 ov.set_position(*mon.position())?;
@@ -37,6 +39,7 @@ fn main() {
             record::init(app.handle()); // 必须在 gsi 之前：第一包来的时候录制目录得已经定下来
             gsi::spawn(app.handle().clone());
             foreground::spawn(app.handle().clone());
+            hittest::spawn(app.handle().clone());
             gsicfg::ensure_cfg();
             Ok(())
         })
@@ -50,6 +53,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             gsi::gsi_status,
             foreground::dota_front,
+            hittest::set_hit_rects,
             record::record_status,
             record::open_records_dir,
             log::log_front
