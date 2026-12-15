@@ -1,8 +1,10 @@
-/** 主窗口：GSI 连接状态、对局概要、最新一包的原始数据。
+/** 主窗口：GSI 连接状态、对局概要、英雄查询、最新一包的原始数据。
  *  原始数据是给开发阶段摸底用的：活动模式里 GSI 到底推哪些字段，要实际进一局看。 */
 import { invoke, listen, reportErrors, STALE_MS, shortState, formatClock } from "./source.js";
+import { initPools, heroLabel } from "./pools.js";
 
 reportErrors();
+initPools();
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,7 +48,8 @@ function renderSummary(p) {
   setText("g-mode", map.customgamename || map.name || "—");
   setText("g-state", shortState(map.game_state) || "—");
   setText("g-clock", formatClock(map.clock_time) || "—");
-  setText("g-hero", (p.hero?.name || "").replace(/^npc_dota_hero_/, "") || "—");
+  const hero = p.hero?.name || "";
+  setText("g-hero", heroLabel(hero) || hero.replace(/^npc_dota_hero_/, "") || "—");
   setText("g-match", map.matchid && map.matchid !== "0" ? map.matchid : "—");
   $("sections").textContent = Object.keys(p).join(" · ");
 }
@@ -62,7 +65,7 @@ listen("gsi", (p) => {
 
 // 原始数据最多半秒刷一次：开了 minimap 一包能有好几 KB，每包都 stringify 没必要
 setInterval(() => {
-  if (!rawDirty || !last || $("pause").checked) return;
+  if (!rawDirty || !last || $("pause").checked || !$("raw").closest("details").open) return;
   rawDirty = false;
   $("raw").textContent = JSON.stringify(last, null, 2);
 }, 500);
