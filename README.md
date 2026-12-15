@@ -16,8 +16,10 @@
   - 数据从本机游戏文件导出，见 [英雄池子的数据](docs/hero-pools.md)
 - [x] 主窗口：连接状态、当前对局概要、最新一包原始数据（折叠着，用来摸清活动模式里 GSI 推了哪些字段）
 - [x] 对局录制：每局一个 `.jsonl.gz`，自定义玩法（活动）也录，见 [GSI 里能看到的活动数据](docs/gsi-dark-carnival.md)
-- [x] 覆盖层：Dota 在前台且在对局中时显示，目前只有一个连接标记
-- [ ] 覆盖层：按当前英雄和身上装备筛选（古董还差哪些配件、本英雄的特惠升级等）
+- [x] 覆盖层：Dota 在前台且在对局中时显示。在迷乱奇境里选了英雄后，按这个英雄的池子和身上（含背包、储藏处）的物品筛选：
+  - 凑得最多的 4 件古董、3 件装备池里的装备，各自的完成度、还差哪些、还差多少金
+  - 一件配件都还没有时，列出本英雄的古董池
+  - 本英雄的特惠升级、专属纪念品
 - [ ] 桌面端：技能和强化、按物品 / 纪念品反查英雄
 
 ## 使用前
@@ -61,6 +63,7 @@ cargo clippy
 
 - 只改 `ui/` 下的文件也会触发重新编译（`build.rs` 逐个文件声明了依赖）
 - 在浏览器里调界面：`python -m http.server 8080 -d ui`，打开 `http://127.0.0.1:8080/` 或 `/overlay.html`，没有 Tauri 时自动用 `ui/js/fake.js` 的假数据
+  （假装在打迷乱奇境：斧王，身上带几件古董配件）
 - 不开游戏测试 GSI：程序运行时往 `http://127.0.0.1:2123/` POST 一段带 `"auth":{"token":"dota2-midwayofmadness-tools"}` 的 JSON
 - 日志：`%APPDATA%\io.github.shizzhang0.dota2-midwayofmadness-tools\logs\app.log`
 - 对局录制：同一目录下的 `records\raw_<秒>_m<比赛ID>.jsonl.gz`，一行一包，格式和 dota2-game-helper2 的录制相同。

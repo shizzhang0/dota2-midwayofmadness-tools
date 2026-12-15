@@ -4003,40 +4003,40 @@
    "cost": 4100,
    "recipe": [
     [
-     "item_dagon",
-     "item_recipe_dagon"
+     "item_dagon"
     ]
-   ]
+   ],
+   "scroll": 1100
   },
   "item_dagon_3": {
    "name": "达贡之神力 3",
    "cost": 5200,
    "recipe": [
     [
-     "item_dagon_2",
-     "item_recipe_dagon"
+     "item_dagon_2"
     ]
-   ]
+   ],
+   "scroll": 1100
   },
   "item_dagon_4": {
    "name": "达贡之神力 4",
    "cost": 6300,
    "recipe": [
     [
-     "item_dagon_3",
-     "item_recipe_dagon"
+     "item_dagon_3"
     ]
-   ]
+   ],
+   "scroll": 1100
   },
   "item_dagon_5": {
    "name": "达贡之神力 5",
    "cost": 7400,
    "recipe": [
     [
-     "item_dagon_4",
-     "item_recipe_dagon"
+     "item_dagon_4"
     ]
-   ]
+   ],
+   "scroll": 1100
   },
   "item_dark_carnival_relic_adepts_talon": {
    "name": "能手之爪",
@@ -5684,20 +5684,20 @@
    "cost": 3950,
    "recipe": [
     [
-     "item_necronomicon",
-     "item_recipe_necronomicon"
+     "item_necronomicon"
     ]
-   ]
+   ],
+   "scroll": 1250
   },
   "item_necronomicon_3": {
    "name": "死灵书 3",
    "cost": 5200,
    "recipe": [
     [
-     "item_necronomicon_2",
-     "item_recipe_necronomicon"
+     "item_necronomicon_2"
     ]
-   ]
+   ],
+   "scroll": 1250
   },
   "item_necronomicon_4": {
    "name": "冥灵书",
