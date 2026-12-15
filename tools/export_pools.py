@@ -109,14 +109,22 @@ def load_items(game):
 
 
 def load_recipes(defs):
-    """产物 → {routes: [[配件...], ...], scroll: 卷轴价格}。配件名后面的 * 表示任意等级，去掉"""
+    """产物 → {routes: [[配件...], ...], scroll: 卷轴价格}。配件名后面的 * 表示任意等级，去掉。
+
+    升级类配方（达贡 2~5、死灵书 2~3）把另一张卷轴写在配件里（item_dagon_4;item_recipe_dagon），
+    这种卷轴不算配件，钱加到 scroll 上"""
     recipes = {}
+    cost = lambda i: int(defs.get(i, {}).get("ItemCost") or 0)
     for d in defs.values():
         result, reqs = d.get("ItemResult"), d.get("ItemRequirements")
         if not result or not isinstance(reqs, dict):
             continue
-        routes = [[c.rstrip("*") for c in r.split(";") if c] for r in reqs.values()]
-        r = recipes.setdefault(result, {"routes": [], "scroll": int(d.get("ItemCost") or 0)})
+        routes, extra = [], 0
+        for req in reqs.values():
+            parts = [c.rstrip("*") for c in req.split(";") if c]
+            extra = max(extra, sum(cost(c) for c in parts if c.startswith("item_recipe")))
+            routes.append([c for c in parts if not c.startswith("item_recipe")])
+        r = recipes.setdefault(result, {"routes": [], "scroll": int(d.get("ItemCost") or 0) + extra})
         r["routes"] += [x for x in routes if x not in r["routes"]]
     return recipes
 
@@ -324,7 +332,7 @@ def main():
     }
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
     print(f"Dota {out['source']['dotaVersion']}（{out['source']['versionDate']}），模式 {mode_name}")
     print(f"{len(heroes)} 个英雄，{len(items_out)} 件物品 → {out_path}（{out_path.stat().st_size // 1024} KB）")
