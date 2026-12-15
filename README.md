@@ -54,7 +54,9 @@ cargo clippy
 - 日志：`%APPDATA%\io.github.shizzhang0.dota2-midwayofmadness-tools\logs\app.log`
 - 对局录制：同一目录下的 `records\raw_<秒>_m<比赛ID>.jsonl.gz`，一行一包，格式和 dota2-game-helper2 的录制相同。
   进入对局（有比赛 ID）自动开始，换局、回主菜单、40 秒没数据、程序退出时收尾
-- 分析录制：`python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
+- 分析录制（看到的结果记在 [docs/gsi-dark-carnival.md](docs/gsi-dark-carnival.md)）：
+  - `python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
+  - `python tools/match_timeline.py <录制>...` 还原一局的过程：状态、阵亡、技能栏、小地图单位的出场时间
 - 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
 
 ## 声明
