@@ -254,7 +254,7 @@ function shop(h) {
       el(
         "div",
         { class: "chips" },
-        h.items.map((id) => chip(id, allItems.has(id) ? tag("全英雄") : null, offer.has(id) ? tag("特惠", "dim") : null)),
+        h.items.map((id) => chip(id, allItems.has(id) ? tag("全英雄") : null, offer.has(id) ? tag("限时特惠", "dim") : null)),
       ),
     ),
     section(
@@ -264,9 +264,9 @@ function shop(h) {
       el("div", { class: "chips small" }, h.intermediates.map((id) => chip(id))),
     ),
     section(
-      `公共 ${(100 - (shared.offerDiscount || 0)) / 10} 折特惠池`,
+      "限时特惠可能刷出的物品",
       shared.offer.length,
-      `所有英雄共用，${shared.offerDiscount}% 折扣`,
+      "商店每次只有一个限时特惠格子，从这里面抽，所有英雄共用",
       el("div", { class: "chips small" }, offerChips),
     ),
   ];
