@@ -111,6 +111,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+", type=Path)
     ap.add_argument("--baseline", nargs="+", type=Path, default=[])
+    ap.add_argument("--limit", type=int, default=12, help="新取值每个字段最多列几个，0 = 全列（默认 12）")
     a = ap.parse_args()
 
     target, n = load(a.files)
@@ -131,10 +132,12 @@ def main():
         t, b = target[p], base.get(p)
         if b is None or not t.values or t.overflow or b.overflow:
             continue
-        new = [v for v in t.values if v not in b.values]
+        new = sorted((v for v in t.values if v not in b.values), key=lambda v: -t.values[v])
         if new:
-            vals = ", ".join(repr(v) for v in sorted(new, key=lambda v: -t.values[v])[:12])
-            print(f"  {p}  新增 {len(new)} 种：{vals}")
+            shown = new[: a.limit] if a.limit else new
+            more = f" …（还有 {len(new) - len(shown)} 种，--limit 0 全列）" if len(shown) < len(new) else ""
+            vals = ", ".join(repr(v) for v in shown)
+            print(f"  {p}  新增 {len(new)} 种：{vals}{more}")
 
     gone = [p for p in base if p not in target]
     print(f"\n== 只在基准里出现的字段（{len(gone)}，目标里没有）")

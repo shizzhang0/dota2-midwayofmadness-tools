@@ -16,10 +16,11 @@
 
 需要 Windows 10 / 11。
 
-1. 给 Dota 2 的启动项加上 `-gamestateintegration`
-2. 游戏用**无边框窗口**模式（独占全屏下任何外部覆盖层都显示不了）
-3. 运行本程序，它会把 `gamestate_integration_midwayofmadness.cfg` 写进
+1. 游戏用**无边框窗口**模式（独占全屏下任何外部覆盖层都显示不了）
+2. 运行本程序，它会把 `gamestate_integration_midwayofmadness.cfg` 写进
    `dota 2 beta\game\dota\cfg\gamestate_integration\`。Dota 只在启动时读这个目录，第一次写入后要重启 Dota
+
+不需要 `-gamestateintegration` 启动项：只要配置文件在，Dota 就会推数据。
 
 ## 技术方案
 
@@ -53,7 +54,9 @@ cargo clippy
 - 日志：`%APPDATA%\io.github.shizzhang0.dota2-midwayofmadness-tools\logs\app.log`
 - 对局录制：同一目录下的 `records\raw_<秒>_m<比赛ID>.jsonl.gz`，一行一包，格式和 dota2-game-helper2 的录制相同。
   进入对局（有比赛 ID）自动开始，换局、回主菜单、40 秒没数据、程序退出时收尾
-- 分析录制：`python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
+- 分析录制（看到的结果记在 [docs/gsi-dark-carnival.md](docs/gsi-dark-carnival.md)）：
+  - `python tools/gsi_paths.py <录制>... [--baseline <标准局录制>...]` 列出所有字段，或者只列活动录制独有的字段和取值
+  - `python tools/match_timeline.py <录制>...` 还原一局的过程：状态、阵亡、技能栏、小地图单位的出场时间
 - 图标目前是占位的，由 `uv run --no-project --with pillow python tools/make_icons.py` 生成
 
 ## 声明
