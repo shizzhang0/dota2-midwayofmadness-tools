@@ -2,8 +2,8 @@
  *  窗口也不抢焦点，点完直接按技能键就行。
  *
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
- *  小图标按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、点开了哪几件都记在 localStorage。
- *  面板按当前英雄的池子列古董和装备，点开一件是它的合成路径，身上（含背包、储藏处）已有的标绿。
+ *  小图标（当前英雄头像）按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、每页选中哪件都记在 localStorage。
+ *  面板像商店：上面是本英雄池子的图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, itemIcon, heroIcon } from "./pooldata.js";
@@ -28,8 +28,8 @@ const state = {
   y: Number.isFinite(saved.y) ? saved.y : null,
   open: saved.open === true,
   tab: TABS.includes(saved.tab) ? saved.tab : "antiques",
+  sel: saved.sel && typeof saved.sel === "object" ? saved.sel : {}, // 分页 → 选中的物品
 };
-const expanded = new Set(Array.isArray(saved.expanded) ? saved.expanded : []);
 
 const $ = (id) => document.getElementById(id);
 const fab = $("fab");
@@ -44,7 +44,7 @@ function load() {
 }
 
 function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify({ ...state, expanded: [...expanded] }));
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
 }
 
 function el(tag, props = {}, ...children) {
@@ -166,7 +166,7 @@ for (const b of document.querySelectorAll("#tabs button")) {
   b.addEventListener("click", () => {
     state.tab = b.dataset.tab;
     save();
-    renderPanel(true, false);
+    renderPanel(true);
   });
 }
 
@@ -183,8 +183,8 @@ function renderFab() {
   fab.replaceChildren(src ? el("img", { src, alt: "" }) : el("span", { class: "fab-mark", text: "?" }));
 }
 
-/** 英雄、身上物品变了才重画；force 时（点开、换分页、展开一件）一定重画。keepScroll：留在原来的滚动位置 */
-function renderPanel(force = false, keepScroll = true) {
+/** 英雄、身上物品变了才重画；force 时（点开、换分页、选另一件）一定重画 */
+function renderPanel(force = false) {
   renderFab();
   const hero = last?.hero?.name;
   const h = data?.heroes[hero] || null;
@@ -193,124 +193,92 @@ function renderPanel(force = false, keepScroll = true) {
   shown = key;
   if (panel.hidden) return;
 
-  for (const b of document.querySelectorAll("#tabs button")) {
-    b.classList.toggle("active", b.dataset.tab === state.tab);
-  }
   const body = $("panel-body");
-  const scroll = keepScroll ? body.scrollTop : 0;
-
   if (!h) {
-    $("panel-head").replaceChildren(el("div", { class: "hero-name", text: "迷乱奇境" }));
+    $("panel-who").replaceChildren(el("span", { class: "hero-name", text: "迷乱奇境" }));
     $("tabs").hidden = true;
-    body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里列出它的古董和装备合成路径。" : "池子数据还没读出来。" }));
+    body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里显示它的古董、装备和合成路径。" : "池子数据还没读出来。" }));
     return;
   }
   $("tabs").hidden = false;
   const portrait = heroIcon(data, hero);
-  $("panel-head").replaceChildren(
-    portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null,
-    el("div", {}, el("div", { class: "hero-name", text: h.name }), el("div", { class: "legend" }, el("i", { class: "own-dot" }), "身上已有（含背包、储藏处）")),
-  );
-  const tabCount = { antiques: h.antiques.length, items: h.items.length, souvenirs: h.exclusiveSouvenirs.length };
+  $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
+  const counts = { antiques: h.antiques.length, items: h.items.length, souvenirs: h.exclusiveSouvenirs.length };
   for (const b of document.querySelectorAll("#tabs button")) {
-    b.dataset.count = tabCount[b.dataset.tab] ?? "";
+    b.classList.toggle("active", b.dataset.tab === state.tab);
+    b.dataset.count = counts[b.dataset.tab] ?? "";
   }
 
-  if (state.tab === "antiques") body.replaceChildren(...entries(h.antiques));
-  else if (state.tab === "items") body.replaceChildren(...upgrades(h), ...entries(h.items));
-  else body.replaceChildren(...souvenirs(h));
-  body.scrollTop = scroll;
+  if (state.tab === "souvenirs") body.replaceChildren(...souvenirs(h));
+  else body.replaceChildren(...(state.tab === "items" ? upgrades(h) : []), ...shop(state.tab === "items" ? h.items : h.antiques));
 }
 
-/** 一组目标：已有部分多的排前面，已经合成的排最后 */
-function entries(ids) {
-  return ids
-    .map((id, i) => ({ id, i, tree: buildTree(id, data.items, owned), done: owned.has(id) }))
-    .sort((a, b) => a.done - b.done || b.tree.value - a.tree.value || a.i - b.i)
-    .map(entry);
-}
+const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "miss");
 
-function entry({ id, tree, done }) {
-  const it = item(id);
-  const open = expanded.has(id) && !!tree.children;
-  const head = el(
+/** 商店式的一页：图标格子 + 选中那件的合成树。格子按游戏文件里的顺序，买了东西位置也不跳 */
+function shop(ids) {
+  const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
+  let sel = state.sel[state.tab];
+  if (!trees.has(sel)) {
+    // 没选过：选已有配件最多的那件，一件都没有就选第一件
+    sel = ids.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), ids[0]);
+  }
+  const grid = el(
     "div",
-    {
-      class: "entry-head",
-      onclick: tree.children
-        ? () => {
-            if (expanded.has(id)) expanded.delete(id);
-            else expanded.add(id);
+    { class: "grid" },
+    ids.map((id) => {
+      const done = owned.has(id);
+      const t = trees.get(id);
+      return el(
+        "button",
+        {
+          type: "button",
+          class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}`,
+          title: name(id),
+          onclick: () => {
+            state.sel[state.tab] = id;
             save();
             renderPanel(true);
-          }
-        : null,
-    },
-    icon(id, "ic-lg"),
-    el(
-      "div",
-      { class: "entry-main" },
-      el(
-        "div",
-        { class: "entry-title" },
-        el("span", { class: "name", text: it.name }),
-        done ? el("span", { class: "tag own", text: "已有" }) : null,
-        it.cost ? el("span", { class: "cost", text: String(it.cost) }) : null,
-      ),
-      tree.children && !done ? strip(tree) : null,
-    ),
-    tree.children ? el("span", { class: "chev", text: open ? "▾" : "▸" }) : null,
+          },
+        },
+        icon(id, "ic-cell"),
+      );
+    }),
   );
-  return el("div", { class: `entry${open ? " open" : ""}${done ? " done" : ""}` }, head, open ? treeRows(tree) : null);
+  return [grid, sel ? detail(sel, trees.get(sel)) : null];
 }
 
-const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "");
-
-/** 收起时标题下面那一排：直接配件的小图标，已有的绿框打勾，里面有一部分已有的绿虚线框 */
-function strip(t) {
+/** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆 */
+function detail(id, tree) {
+  const done = owned.has(id);
+  const alts = [];
+  const node = (n, root = false) => {
+    const it = item(n.id);
+    if (n.alts?.length) alts.push([n.id, n.alts]);
+    const own = root ? done : n.owned;
+    const box = el(
+      "div",
+      { class: `tbox ${root ? `root${done ? " own" : ""}` : mark(n)}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
+      el("span", { class: "tic" }, icon(n.id, root ? "ic-root" : "ic-node")),
+      el("span", { class: "tn", text: it.name }),
+      own ? null : it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
+      !own && n.scroll ? el("span", { class: "tsc", text: `+卷轴 ${n.scroll}` }) : null,
+    );
+    const kids = !own && n.children ? el("div", { class: "kids" }, n.children.map((c) => el("div", { class: "tnode" }, node(c)))) : null;
+    return [box, kids];
+  };
   return el(
     "div",
-    { class: "strip" },
-    t.children.map((c) => el("span", { class: `slot ${mark(c)}`, title: name(c.id) }, icon(c.id, "ic-xs"))),
-    t.scroll ? el("span", { class: "plus-scroll", text: "+卷轴" }) : null,
+    { class: "detail" },
+    el("div", { class: "tree" }, el("div", { class: "troot" }, node(tree, true))),
+    alts.length
+      ? el(
+          "div",
+          { class: "alts" },
+          alts.map(([of, list]) => el("div", {}, `${name(of)}：`, el("span", { text: `另一种配法可用 ${list.map(name).join(" / ")}` }))),
+        )
+      : null,
   );
-}
-
-/** 展开后的合成路径：一行一件，往下缩进是它的配件；已有的不再往下拆 */
-function treeRows(t) {
-  const box = el("div", { class: "tree" });
-  if (t.alts?.length) box.append(el("div", { class: "alts-line", text: `另一种配法可用：${t.alts.map(name).join(" / ")}` }));
-  const walk = (n, depth) => {
-    for (const c of n.children) {
-      const it = item(c.id);
-      box.append(
-        el(
-          "div",
-          { class: `trow ${mark(c)}`, style: `--d:${depth}` },
-          el("span", { class: "check", text: c.owned ? "✓" : "" }),
-          icon(c.id, "ic-sm"),
-          el("span", { class: "tname", text: it.name }),
-          c.alts?.length ? el("span", { class: "alts", text: `可换 ${c.alts.map(name).join(" / ")}` }) : null,
-          it.cost ? el("span", { class: "tcost", text: String(it.cost) }) : null,
-        ),
-      );
-      if (!c.owned && c.children) walk(c, depth + 1);
-    }
-    if (n.scroll) {
-      box.append(
-        el(
-          "div",
-          { class: "trow scroll", style: `--d:${depth}` },
-          el("span", { class: "check" }),
-          el("span", { class: "ic-sm noimg" }),
-          el("span", { class: "tname", text: `${name(n.id)} 卷轴` }),
-          el("span", { class: "tcost", text: String(n.scroll) }),
-        ),
-      );
-    }
-  };
-  walk(t, 0);
-  return box;
 }
 
 /** 装备页最上面：本英雄的特惠升级（买特惠池里的某件会直接变成另一件） */
@@ -318,30 +286,47 @@ function upgrades(h) {
   const ups = Object.entries(h.offerUpgrades || {});
   if (!ups.length) return [];
   return [
-    el("div", { class: "section-title", text: "特惠升级：本英雄买到会变成" }),
     el(
       "div",
       { class: "ups" },
+      el("span", { class: "ups-label", text: "特惠升级" }),
       ups.map(([from, to]) =>
-        el("div", { class: "up" }, icon(from, "ic-sm"), el("span", { class: "arrow", text: "→" }), icon(to, "ic-sm"), el("span", { text: name(to) })),
+        el("span", { class: "up", title: `${name(from)} → ${name(to)}` }, icon(from, "ic-sm"), el("span", { class: "arrow", text: "→" }), icon(to, "ic-sm"), el("span", { text: name(to) })),
       ),
     ),
-    el("div", { class: "section-title", text: "装备池" }),
   ];
 }
 
+/** 纪念品页：专属纪念品的格子，下面是选中那个的效果 */
 function souvenirs(h) {
-  if (!h.exclusiveSouvenirs.length) return [el("p", { class: "empty", text: "这个英雄没有专属纪念品。" })];
-  return [
-    el("div", { class: "section-title", text: "专属纪念品" }),
-    ...h.exclusiveSouvenirs.map((id) =>
+  const ids = h.exclusiveSouvenirs;
+  if (!ids.length) return [el("p", { class: "empty", text: "这个英雄没有专属纪念品。" })];
+  const sel = ids.includes(state.sel.souvenirs) ? state.sel.souvenirs : ids[0];
+  const grid = el(
+    "div",
+    { class: "grid" },
+    ids.map((id) =>
       el(
-        "div",
-        { class: "souvenir" },
-        icon(id, "ic-lg"),
-        el("div", { class: "entry-main" }, el("div", { class: "name", text: name(id) }), item(id).desc ? el("p", { class: "desc", text: item(id).desc }) : null),
+        "button",
+        {
+          type: "button",
+          class: `cell sq${id === sel ? " sel" : ""}`,
+          title: name(id),
+          onclick: () => {
+            state.sel.souvenirs = id;
+            save();
+            renderPanel(true);
+          },
+        },
+        icon(id, "ic-cell"),
       ),
     ),
+  );
+  const it = item(sel);
+  return [
+    el("div", { class: "section-title", text: "专属纪念品" }),
+    grid,
+    el("div", { class: "detail souvenir" }, el("div", { class: "s-name", text: it.name }), it.desc ? el("p", { class: "desc", text: it.desc }) : null),
   ];
 }
 
