@@ -5,10 +5,14 @@ Midway 就是游乐场摊位区，但 addon 的文件里没有出现 Midway 字�
 
 数据来源：
 
-- 本项目录的两局活动对局（2026-12-14，都是半路失败）：
+- 本项目开发初期录的两局活动对局（2026-12-14，都是半路失败）：
   - 9143131514：玛尔斯
   - 9143219889：水晶室女
 - dota2-game-helper2 录的 33 份**标准对局**（2026-11-25 ～ 12-12，`%APPDATA%\dev.dota2helper2.app\records\`）
+
+摸清之后程序就不再录制了（录制代码在 git 历史里的 `src-tauri/src/record.rs`），GSI 配置也收窄成
+`provider`、`map`、`hero`、`items` 四段：覆盖层只用选的英雄和身上的物品。下面写到的 `player`、`abilities`、
+`events`、`minimap` 等段现在都不收；要再查，得临时把 `gsicfg.rs` 的 data 段开回来、把录制加回来。
 
 复查方法见文末。
 

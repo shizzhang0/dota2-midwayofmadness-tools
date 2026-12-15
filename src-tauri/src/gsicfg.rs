@@ -19,8 +19,12 @@ use crate::logf;
 
 const CFG_NAME: &str = "gamestate_integration_midwayofmadness.cfg";
 
-/// data 段先开得宽：活动模式里 GSI 到底给哪些数据还不知道，先全收下来看，
-/// 确定要用哪些之后再收窄（minimap 一包能占好几 KB，用不上就关掉）。
+/// data 段只开覆盖层用得上的：`map`（认迷乱奇境、判断在不在对局里）、`hero`（选的英雄）、
+/// `items`（装备栏、背包、储藏处）。`provider` 很小，留着让主菜单里的心跳包不是空的。
+/// 开发初期开得很宽（还有 player、abilities、events、buildings、minimap），录了两局摸清字段后收窄，
+/// 结论见 docs/gsi-dark-carnival.md。
+///
+/// 内容一变 ensure_cfg 就会重写文件。开着的 Dota 继续按旧配置推，旧配置里这几段也都有，所以不影响使用。
 ///
 /// heartbeat 10 秒：菜单里状态不变时 Dota 只发心跳，主窗口靠它判断"Dota 连着"
 fn cfg_text() -> String {
@@ -40,13 +44,8 @@ fn cfg_text() -> String {
   {{
     "provider" "1"
     "map" "1"
-    "player" "1"
     "hero" "1"
-    "abilities" "1"
     "items" "1"
-    "events" "1"
-    "buildings" "1"
-    "minimap" "1"
   }}
 }}
 "#

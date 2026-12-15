@@ -89,11 +89,6 @@ export async function initPools() {
   render();
 }
 
-/** 英雄的中文名，数据还没加载或不是活动英雄时返回空 */
-export function heroLabel(id) {
-  return data?.heroes[id]?.name || "";
-}
-
 function select(id) {
   if (!data.heroes[id]) return;
   selected = id;
