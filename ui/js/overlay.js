@@ -4,9 +4,9 @@
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
  *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板。
  *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
- *  小图标和面板的位置、展开状态、分页、每页选中哪件都记在 localStorage。
- *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
- *  两页：本英雄的古董池、装备池（下面接着列配方中间件，按配方推算）。
+ *  小图标和面板的位置、展开状态、选中哪件都记在 localStorage。
+ *  面板像商店，一页从上往下：本英雄的古董池、装备池、配方中间件（按配方推算）的图标格子，
+ *  最下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -17,7 +17,6 @@ reportErrors();
 const STORE_KEY = "overlay.v1";
 const GAP = 8; // 面板和小图标之间
 const DRAG_PX = 4; // 按下后挪动超过这么多才算拖，不然算点
-const TABS = ["antiques", "items"];
 
 let front = true;
 let lastAt = 0;
@@ -35,11 +34,9 @@ const state = {
   // （以前面板能单独拖走，存在 saved.panel 里，现在不用了，下次保存就没了）
   side: saved.side === "left" || saved.side === "right" ? saved.side : null,
   open: saved.open === true,
-  // 中间件原来单独一页（"parts"），现在并进了装备页；限时特惠页（"offer"）去掉了，回到古董页
-  tab: saved.tab === "parts" ? "items" : TABS.includes(saved.tab) ? saved.tab : "antiques",
-  sel: saved.sel && typeof saved.sel === "object" ? saved.sel : {}, // 分页 → 选中的物品
+  // 选中的物品。以前分页时存的是 { 分页: 物品 }，取当时那页选的
+  sel: typeof saved.sel === "string" ? saved.sel : typeof saved.sel?.[saved.tab] === "string" ? saved.sel[saved.tab] : null,
 };
-delete state.sel.offer;
 
 const $ = (id) => document.getElementById(id);
 const fab = $("fab");
@@ -210,14 +207,6 @@ draggable(head, {
   },
 });
 
-for (const b of document.querySelectorAll("#tabs button")) {
-  b.addEventListener("click", () => {
-    state.tab = b.dataset.tab;
-    save();
-    renderPanel(true);
-  });
-}
-
 new ResizeObserver(place).observe(panel);
 window.addEventListener("resize", place);
 
@@ -235,27 +224,18 @@ function renderPanel(force = false) {
   const body = $("panel-body");
   if (!h) {
     $("panel-who").replaceChildren(el("span", { class: "hero-name", text: "迷乱奇境" }));
-    $("tabs").hidden = true;
     body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里显示它的古董、装备和合成路径。" : "池子数据还没读出来。" }));
     return;
   }
-  $("tabs").hidden = false;
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
-  const counts = { antiques: h.antiques.length, items: h.items.length };
-  for (const b of document.querySelectorAll("#tabs button")) {
-    b.classList.toggle("active", b.dataset.tab === state.tab);
-    b.dataset.count = counts[b.dataset.tab] ?? "";
-  }
 
-  const targets = [...h.antiques, ...h.items];
-  if (state.tab === "antiques") body.replaceChildren(...shop([{ ids: h.antiques }], { targets }));
-  else {
-    const parts = h.intermediates.length
-      ? [{ ids: byCost(h.intermediates), title: `中间件 ${h.intermediates.length}　合成上面这些要经过的，按价格排`, dense: true }]
-      : [];
-    body.replaceChildren(...shop([{ ids: h.items }, ...parts], { targets }));
-  }
+  const groups = [
+    { ids: h.antiques, title: `古董 ${h.antiques.length}` },
+    { ids: h.items, title: `装备 ${h.items.length}` },
+    { ids: byCost(h.intermediates), title: `中间件 ${h.intermediates.length}　合成上面这些要经过的，按价格排`, dense: true },
+  ].filter((g) => g.ids.length);
+  body.replaceChildren(...shop(groups, { targets: [...h.antiques, ...h.items] }));
 }
 
 /** 中间件是推算出来的，游戏文件里没有顺序：按价格从低到高，和商店一样 */
@@ -269,11 +249,12 @@ const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "miss");
 function shop(groups, { targets = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
-  let sel = state.sel[state.tab];
+  let sel = state.sel;
   if (!trees.has(sel)) {
-    // 没选过：在第一组里选已有配件最多的那件，一件都没有就选第一件
-    const first = groups[0].ids;
-    sel = first.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), first[0]);
+    // 没选过（或换了英雄）：在古董、装备里选已有配件最多的那件，一件都没有就选第一件；不挑中间件
+    const main = groups.filter((g) => !g.dense).flatMap((g) => g.ids);
+    const pool = main.length ? main : ids;
+    sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
   }
   const cell = (id) => {
     const done = owned.has(id);
@@ -285,7 +266,7 @@ function shop(groups, { targets = [] } = {}) {
         class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}`,
         title: name(id),
         onclick: () => {
-          state.sel[state.tab] = id;
+          state.sel = id;
           save();
           renderPanel(true);
           // 点的是下面的中间件时，树可能在可视范围下面：滚到能看见
@@ -295,8 +276,8 @@ function shop(groups, { targets = [] } = {}) {
       icon(id, "ic-cell"),
     );
   };
-  const blocks = groups.flatMap((g) => [
-    g.title ? el("div", { class: "section-title sub", text: g.title }) : null,
+  const blocks = groups.flatMap((g, i) => [
+    g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: g.dense ? "grid dense" : "grid" }, g.ids.map(cell)),
   ]);
   // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
