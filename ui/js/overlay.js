@@ -8,7 +8,8 @@
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
  *  本英雄池子里的、只能从限时特惠格子换出来的（斧王的原力鞋这种），和合成它们要经过的中间件放在一起，
  *  按游戏的 IsAntique 分进古董或装备。
- *  最下面是选中那件的配方，身上（含背包、储藏处）已有的标绿。
+ *  选中那件的配方放在格子旁边、朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
+ *  格子往下滚时配方停在顶上。身上（含背包、储藏处）已有的标绿。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -109,6 +110,8 @@ function place() {
   state.y = clamp(state.y ?? Math.round(H * 0.24), 0, H - size);
   const open = !panel.hidden;
   const right = open && sideOf() === "right";
+  // 配方放在格子外侧（朝屏幕中间）：面板在小图标左边时配方在格子左边。只换左右顺序，面板宽度不变
+  panel.classList.toggle("detail-left", open && !right);
   const room = open ? panel.offsetWidth + GAP : 0;
   const lo = open && !right ? room : 0;
   const hi = W - size - (right ? room : 0);
@@ -282,8 +285,6 @@ function shop(groups, { main = [], notes = {} } = {}) {
           state.sel = id;
           save();
           renderPanel(true);
-          // 点的是下面几行时，配方可能在可视范围下面：滚到能看见
-          $("panel-body").querySelector(".detail")?.scrollIntoView({ block: "nearest" });
         },
       },
       icon(id, "ic-cell"),
@@ -293,8 +294,15 @@ function shop(groups, { main = [], notes = {} } = {}) {
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
-  // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
-  return [...blocks, sel ? detail(sel, trees.get(sel), { targets: ids, note: notes[sel] }) : null].filter(Boolean);
+  // 两栏：格子、配方（左右顺序由 place() 按面板在哪边定）
+  return [
+    el(
+      "div",
+      { class: "shop" },
+      el("div", { class: "shop-grid" }, blocks),
+      el("div", { class: "shop-detail" }, sel ? detail(sel, trees.get(sel), { targets: ids, note: notes[sel] }) : null),
+    ),
+  ];
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
