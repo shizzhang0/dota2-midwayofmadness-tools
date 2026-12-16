@@ -261,6 +261,11 @@ function renderPanel(force = false) {
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = !card;
+  // "或"框：一行放得下就一行，放不下就一种配法一行，不要前两种一行、第三种掉到下一行
+  for (const c of side.querySelectorAll(".choice")) {
+    c.classList.remove("stack");
+    c.classList.toggle("stack", new Set([...c.children].map((x) => x.offsetTop)).size > 1);
+  }
   // 配方卡片出现、变宽会改面板宽度；面板在小图标左边时要跟着挪。ResizeObserver 也会调，
   // 但页面不在前台渲染时它不触发，这里直接调一次
   place();
@@ -410,7 +415,7 @@ function detail(id, tree, { targets = [], note = null } = {}) {
         el(
           "div",
           { class: "choice", title: "这几种配法任选一种" },
-          // "或"和后面那种配法连在一起，换行时新的一行从"或"开始
+          // "或"和后面那种配法连在一起；放不下一行时 renderPanel 给框加 stack，一种一行、"或"夹在中间
           rest.map((nodes, i) => {
             const opt = el("div", { class: `opt${i === 0 && lead ? " pick" : ""}` }, parts(nodes));
             return i ? el("div", { class: "alt" }, el("span", { class: "or", text: "或" }), opt) : opt;
