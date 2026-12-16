@@ -163,24 +163,11 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .tnode:first-child::before, .tnode:last-child::after { border-top: 0; }
 .tnode:only-child::before { display: none; }
 
-/* 还能再拆的配件：点一下钻进去；右上角一个小箭头 */
+/* 还能再拆的配件：价格下面一行"配方 ›"，点一下钻进去 */
 button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.tbox.open .tic::before {
-  content: "▸";
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: #3a3150;
-  color: #f6c448;
-  font-size: 9px;
-  line-height: 13px;
-  text-align: center;
-}
+.hint { margin-top: 1px; color: #c9b77a; font-size: 10px; white-space: nowrap; }
 .tbox.open:hover .tic { border-color: #f6c448; border-style: solid; }
-.tbox.open:hover .tn { color: #f6c448; }
+.tbox.open:hover .tn, .tbox.open:hover .hint { color: #f6c448; }
 .cnt {
   position: absolute;
   left: -3px;
