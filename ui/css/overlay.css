@@ -199,6 +199,9 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .alt { display: flex; }
 .or { align-self: center; padding: 0 3px 14px; color: #8d8399; font-size: 11px; }
 
+/* 只能从限时特惠换出来的那几件：配方上面一行说明 */
+.src-note { margin: 0 0 8px; color: #c9b77a; font-size: 11px; text-align: center; }
+
 /* 往下点过时的路径：前面的能点回去 */
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; margin-bottom: 8px; font-size: 11px; }
 .crumb { padding: 1px 5px; border: 0; border-radius: 4px; background: none; color: #c9b77a; font: inherit; cursor: pointer; }

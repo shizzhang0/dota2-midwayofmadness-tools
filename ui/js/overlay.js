@@ -6,7 +6,8 @@
  *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
  *  小图标和面板的位置、展开状态、选中哪件都记在 localStorage。
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从低到高；
- *  本英雄池子里的和合成它们要经过的中间件放在一起，中间件按游戏的 IsAntique 分进古董或装备。
+ *  本英雄池子里的、只能从限时特惠格子换出来的（斧王的原力鞋这种），和合成它们要经过的中间件放在一起，
+ *  按游戏的 IsAntique 分进古董或装备。
  *  最下面是选中那件的配方，身上（含背包、储藏处）已有的标绿。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
@@ -233,15 +234,21 @@ function renderPanel(force = false) {
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
+  // 只能从限时特惠格子换出来的：池子里没有，特惠抽到 from 时本英雄拿到的是 to（斧王：原力法杖 → 原力鞋）
+  const via = {};
+  for (const [from, to] of Object.entries(h.offerUpgrades || {})) {
+    if (!h.antiques.includes(to) && !h.items.includes(to)) (via[to] ||= []).push(name(from));
+  }
+  const offerOnly = Object.keys(via);
+  const notes = Object.fromEntries(offerOnly.map((id) => [id, `只会从限时特惠格子刷出（${via[id].join(" / ")}换成的）`]));
   // 中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排
-  const antiqueParts = h.intermediates.filter((id) => item(id).antique);
-  const itemParts = h.intermediates.filter((id) => !item(id).antique);
+  const extra = [...offerOnly, ...h.intermediates];
   const groups = [
-    { ids: byCost([...h.antiques, ...antiqueParts]), title: "古董" },
-    { ids: byCost([...h.items, ...itemParts]), title: "装备" },
+    { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
+    { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((g) => g.ids.length);
-  const targets = [...h.antiques, ...h.items];
-  body.replaceChildren(...shop(groups, { targets }));
+  const main = [...h.antiques, ...h.items];
+  body.replaceChildren(...shop(groups, { targets: [...main, ...offerOnly], main, notes }));
 }
 
 /** 按价格从低到高，和商店一样；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -250,15 +257,16 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(a).cost || 0) - (item(b).c
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
  *  groups：[{ ids, title? }]；
- *  targets：本英雄池子里的古董 + 装备（不含中间件），详情里列"能合成"、没选过时挑默认选中都只看这些 */
-function shop(groups, { targets = [] } = {}) {
+ *  targets：本英雄能拿到的成品（池子里的 + 特惠换出来的，不含中间件），详情里列"能合成"用；
+ *  main：池子里的成品，没选过时只在这些里挑默认选中；notes：物品 → 点开时配方上面写的一行说明 */
+function shop(groups, { targets = [], main = targets, notes = {} } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
   if (!trees.has(sel)) {
     // 没选过（或换了英雄）：在池子里的成品里选已有配件最多的那件，一件都没有就选第一件；不挑中间件
-    const main = ids.filter((id) => targets.includes(id)); // 按格子顺序，一件都没有时选的是格子里第一件成品
-    const pool = main.length ? main : ids;
+    const picks = ids.filter((id) => main.includes(id)); // 按格子顺序，一件都没有时选的是格子里第一件成品
+    const pool = picks.length ? picks : ids;
     sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
   }
   const cell = (id) => {
@@ -286,7 +294,7 @@ function shop(groups, { targets = [] } = {}) {
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
   // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
-  return [...blocks, sel ? detail(sel, trees.get(sel), { targets }) : null].filter(Boolean);
+  return [...blocks, sel ? detail(sel, trees.get(sel), { targets, note: notes[sel] }) : null].filter(Boolean);
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -296,7 +304,7 @@ function shop(groups, { targets = [] } = {}) {
  *    └ 卷轴（要的话）
  *  身上有的打勾、有一部分配件的虚线框；还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
  *  下面再列它能合成本英雄的哪些古董、装备 */
-function detail(id, tree, { targets = [] } = {}) {
+function detail(id, tree, { targets = [], note = null } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
   // 顺着点过的路径往下找；找不到（比如那件已经买到了、不用再拆）就停在找得到的那层
   const trail = [tree];
@@ -403,6 +411,7 @@ function detail(id, tree, { targets = [] } = {}) {
     "div",
     { class: "detail" },
     crumbs,
+    note && trail.length === 1 ? el("div", { class: "src-note", text: note }) : null,
     el(
       "div",
       { class: "tree" },
