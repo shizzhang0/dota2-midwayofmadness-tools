@@ -9,6 +9,7 @@ body { display: flex; background: #0c0a10; color: #e9e4f0; }
 
 /* ---- 左边：画面 ---- */
 .stage { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.stage.actual { overflow: auto; }
 .screen {
   position: absolute;
   left: 0;
@@ -17,7 +18,6 @@ body { display: flex; background: #0c0a10; color: #e9e4f0; }
   overflow: hidden;
   box-shadow: 0 0 0 1px #3a3346, 0 6px 30px rgba(0, 0, 0, 0.6);
 }
-.scale { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: #8d8399; font-size: 12px; }
 
 .bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
 .bg.dark {
@@ -151,6 +151,15 @@ pre {
   background: #0f0c14;
   color: #cfc6dc;
   font: 11px/1.4 Consolas, "Cascadia Mono", monospace;
+}
+
+/* 窄窗口（比如编辑器旁边的浏览器窗格）：画面在上，控制栏挪到下面，整页滚动 */
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  body { flex-direction: column; }
+  .stage { flex: none; height: calc((100vw - 32px) * 9 / 16 + 32px); }
+  .stage.actual { height: 70vh; }
+  .side { width: auto; border-left: 0; border-top: 1px solid #2f2740; overflow: visible; }
 }
 
 /* ---- 选物品 ---- */

@@ -3,7 +3,7 @@
  *
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
  *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板。
- *  面板默认贴着小图标开；按住面板标题栏能单独拖走，之后就待在那儿，双击标题栏放回小图标旁边。
+ *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
  *  小图标和面板的位置、展开状态、分页、每页选中哪件都记在 localStorage。
  *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
  *  三页：本英雄的古董池、装备池（下面接着列配方中间件，按配方推算），以及商店"限时特惠"格子可能刷出的物品。
@@ -29,8 +29,10 @@ const saved = load();
 const state = {
   x: Number.isFinite(saved.x) ? saved.x : null, // null = 默认位置（左边、屏幕 24% 高）
   y: Number.isFinite(saved.y) ? saved.y : null,
-  // 面板单独拖过之后的左上角；null = 贴着小图标
-  panel: Number.isFinite(saved.panel?.x) && Number.isFinite(saved.panel?.y) ? { x: saved.panel.x, y: saved.panel.y } : null,
+  // 面板开在小图标哪一边；null = 自动（图标在左半屏往右开，右半屏往左开）。
+  // 拖面板时锁住当前这边，不然拖过屏幕中线面板会从手底下跳到另一边；拖小图标又变回自动。
+  // （以前面板能单独拖走，存在 saved.panel 里，现在不用了，下次保存就没了）
+  side: saved.side === "left" || saved.side === "right" ? saved.side : null,
   open: saved.open === true,
   // 中间件原来单独一页（"parts"），现在并进了装备页
   tab: saved.tab === "parts" ? "items" : TABS.includes(saved.tab) ? saved.tab : "antiques",
@@ -89,24 +91,31 @@ function update() {
   reportRects();
 }
 
-/** 小图标放到 state.x/y（夹在屏幕里）。面板单独拖过就放在 state.panel，
- *  没拖过就贴着小图标：图标在左半屏往右开，在右半屏往左开。都夹在屏幕里（内容变高时往上挪，存的位置不变） */
+/** 面板开在小图标哪一边 */
+function sideOf() {
+  return state.side ?? (state.x + fab.offsetWidth / 2 < innerWidth / 2 ? "right" : "left");
+}
+
+/** 小图标放到 state.x/y，面板贴在它旁边（sideOf）。展开时小图标加面板当一整块夹在屏幕里；
+ *  面板太高、往下超出屏幕时只把面板往上挪，小图标不动 */
 function place() {
   const W = innerWidth;
   const H = innerHeight;
   const size = fab.offsetWidth;
-  state.x = clamp(state.x ?? 12, 0, W - size);
+  state.x ??= 12;
   state.y = clamp(state.y ?? Math.round(H * 0.24), 0, H - size);
+  const open = !panel.hidden;
+  const right = open && sideOf() === "right";
+  const room = open ? panel.offsetWidth + GAP : 0;
+  const lo = open && !right ? room : 0;
+  const hi = W - size - (right ? room : 0);
+  state.x = clamp(state.x, lo, Math.max(lo, hi));
   fab.style.left = `${state.x}px`;
   fab.style.top = `${state.y}px`;
-  if (!panel.hidden) {
+  if (open) {
     const pw = panel.offsetWidth;
-    const ph = panel.offsetHeight;
-    const toRight = state.x + size / 2 < W / 2;
-    const left = state.panel ? state.panel.x : toRight ? state.x + size + GAP : state.x - GAP - pw;
-    const top = state.panel ? state.panel.y : state.y;
-    panel.style.left = `${clamp(left, 0, Math.max(0, W - pw))}px`;
-    panel.style.top = `${clamp(top, 0, Math.max(0, H - ph))}px`;
+    panel.style.left = `${right ? state.x + size + GAP : state.x - GAP - pw}px`;
+    panel.style.top = `${clamp(state.y, 0, Math.max(0, H - panel.offsetHeight))}px`;
   }
   reportRects();
 }
@@ -161,10 +170,11 @@ function draggable(handle, { canStart = () => true, start, move, end }) {
   handle.addEventListener("pointercancel", () => finish(false));
 }
 
-// 小图标：拖到哪算哪，点一下展开 / 收起
+// 小图标：拖到哪算哪（面板跟着走），点一下展开 / 收起
 draggable(fab, {
   start: () => [state.x, state.y],
   move: (x, y) => {
+    state.side = null; // 面板开在哪边又按图标在哪半屏自动定
     state.x = x;
     state.y = y;
     place();
@@ -181,30 +191,21 @@ draggable(fab, {
   },
 });
 
-// 面板：按住标题栏（分页按钮除外）拖走，存下拖到的位置；双击标题栏放回小图标旁边
+// 面板：按住标题栏（分页按钮除外）拖，其实是挪小图标，面板贴着它一起走
 const head = $("panel-head");
 draggable(head, {
   canStart: (e) => !e.target.closest("button"),
-  start: () => {
-    const r = panel.getBoundingClientRect();
-    return [r.left, r.top];
-  },
+  start: () => [state.x, state.y],
   move: (x, y) => {
-    state.panel = { x, y };
+    state.side ??= sideOf(); // 锁住面板这边，拖过屏幕中线也不翻
+    state.x = x;
+    // 面板已经顶到屏幕下沿就不再往下，免得小图标自己顺着面板边往下滑
+    state.y = Math.min(y, Math.max(0, innerHeight - panel.offsetHeight));
     place();
   },
   end: (moved) => {
-    if (!moved) return;
-    // 存实际显示的位置（拖出屏幕外时已经夹回来了），下次打开就在这儿
-    state.panel = { x: parseFloat(panel.style.left), y: parseFloat(panel.style.top) };
-    save();
+    if (moved) save();
   },
-});
-head.addEventListener("dblclick", (e) => {
-  if (e.target.closest("button") || !state.panel) return;
-  state.panel = null;
-  place();
-  save();
 });
 
 for (const b of document.querySelectorAll("#tabs button")) {

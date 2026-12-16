@@ -45,6 +45,7 @@ const state = {
   items: saved.items && typeof saved.items === "object" ? saved.items : {}, // 格子 → 物品
   res: RESOLUTIONS.some((r) => r.id === saved.res) ? saved.res : "1080",
   bg: ["dark", "bright", "grey"].includes(saved.bg) ? saved.bg : "dark", // 截图不存，下次回到暗色
+  actual: saved.actual === true, // 1:1 显示，画面滚动
   hud: saved.hud ?? true,
   hits: saved.hits ?? true,
 };
@@ -152,14 +153,25 @@ function fit() {
   screen.style.width = `${r.w}px`;
   screen.style.height = `${r.h}px`;
   const stage = $("stage");
+  stage.classList.toggle("actual", state.actual);
   const pad = 16;
-  const bottom = 28; // 底下那行字
-  const s = Math.min((stage.clientWidth - pad * 2) / r.w, (stage.clientHeight - pad * 2 - bottom) / r.h);
-  const x = (stage.clientWidth - r.w * s) / 2;
-  const y = (stage.clientHeight - bottom - r.h * s) / 2;
+  // 实际大小：不缩放，贴左上角，靠滚动看；否则整体缩小到放得下、居中
+  const s = state.actual ? 1 : Math.min((stage.clientWidth - pad * 2) / r.w, (stage.clientHeight - pad * 2) / r.h);
+  const x = state.actual ? 0 : (stage.clientWidth - r.w * s) / 2;
+  const y = state.actual ? 0 : (stage.clientHeight - r.h * s) / 2;
   screen.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
   const size = `${r.w}×${r.h}`;
-  $("scale").textContent = `覆盖层窗口 ${size}${r.label === size ? "" : `（${r.label}）`}，这里缩小到 ${Math.round(s * 100)}% 显示`;
+  $("scale").textContent = `覆盖层窗口 ${size}${r.label === size ? "" : `（${r.label}）`}，` + (state.actual ? "按实际大小显示" : `这里缩小到 ${Math.round(s * 100)}% 显示`);
+}
+
+/** 实际大小时把画面滚到覆盖层（小图标和面板）那儿，不然一打开看到的是左上角的空地 */
+function scrollToOverlay() {
+  if (!state.actual || !rects.list.length) return;
+  const d = rects.dpr;
+  const xs = rects.list.flatMap(([x, , w]) => [x / d, (x + w) / d]);
+  const ys = rects.list.flatMap(([, y, , h]) => [y / d, (y + h) / d]);
+  const stage = $("stage");
+  stage.scrollTo({ left: Math.max(0, Math.min(...xs) - 24), top: Math.max(0, Math.min(...ys) - 24) });
 }
 
 function drawHits() {
@@ -253,6 +265,7 @@ function renderSide() {
   $("feed").checked = state.feed;
   $("hero").value = state.hero;
   $("res").value = state.res;
+  $("actual").checked = state.actual;
   $("showhud").checked = state.hud;
   $("showhits").checked = state.hits;
   renderSlots();
@@ -376,6 +389,13 @@ $("res").addEventListener("change", () => {
   state.res = $("res").value;
   save();
   fit();
+});
+
+$("actual").addEventListener("change", () => {
+  state.actual = $("actual").checked;
+  save();
+  fit();
+  scrollToOverlay();
 });
 
 $("bgsel").addEventListener("change", () => {
