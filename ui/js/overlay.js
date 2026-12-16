@@ -342,10 +342,14 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     "div",
     { class: `tbox root${done ? " own" : ""}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
     el("span", { class: "tic" }, icon(cur.id, "ic-root")),
-    el("span", { class: "tn", text: it.name }),
+    el(
+      "span",
+      { class: "tn" },
+      it.name,
+      // 只能从限时特惠换出来的：名称右边一个小标签，鼠标移上去看是哪件换的
+      note && trail.length === 1 ? el("span", { class: "src-tag", text: "限时特惠", title: note }) : null,
+    ),
     done || !it.cost ? null : el("span", { class: "tc", text: String(it.cost) }),
-    // 只能从限时特惠换出来的：价格下面一个小标签，鼠标移上去看是哪件换的
-    note && trail.length === 1 ? el("span", { class: "src-tag", text: "限时特惠", title: note }) : null,
   );
 
   // 一格：同样的配件并在一起（配方要两件护腕就是一格 ×2）
