@@ -157,8 +157,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .tbox.own .tic { border-color: var(--own); }
 .tbox.own .tn, .tbox.root.own .tn { color: var(--own); font-weight: 600; }
 .tbox.part .tic { border: 1px dashed rgba(95, 211, 138, 0.7); }
-.tbox.miss .tic img { opacity: 0.45; filter: grayscale(0.6); }
-.tbox.miss .tn { color: #9a90aa; }
+/* 没有的配件不调暗，和游戏商店一样亮；有没有只看绿框打勾、虚线框 */
 
 /* 连线：父节点往下一竖，兄弟之间一横，再各自往下一竖 */
 .kids { position: relative; display: flex; justify-content: center; padding-top: 8px; }
@@ -174,7 +173,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tbox.open .tic { transition: border-color 120ms, box-shadow 120ms; }
 .tbox.open:hover .tic { border-color: #f6c448; border-style: solid; box-shadow: 0 0 6px rgba(246, 196, 72, 0.55); }
-.tbox.open:hover .tic img { opacity: 1; filter: none; }
 .tbox.open:hover .tn { color: #f6c448; }
 .tbox.scroll .tn { color: #c9b77a; }
 

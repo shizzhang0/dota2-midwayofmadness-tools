@@ -326,7 +326,7 @@ function shop(groups, { main = [], notes = {} } = {}) {
  *  各自按格子顺序（价格从高到低） */
 function detail(id, tree, { targets = [], note = null } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
-  // 已经有的也照样画配方，只是不再按身上有没有标绿、变灰（已经合成了，这里只是看它怎么配）：
+  // 已经有的也照样画配方，只是不再按身上有没有打勾、画虚线框（已经合成了，这里只是看它怎么配）：
   // 换成一棵不看身上物品的树，标 owned
   const plainTree = (pid) => ({ ...buildTree(pid, data.items, new Map()), owned: true });
   // 顺着点过的路径往下找；找不到（比如换了配法）就停在找得到的那层
