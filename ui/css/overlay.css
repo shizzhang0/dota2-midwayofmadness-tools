@@ -35,14 +35,14 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .fab.open img { filter: drop-shadow(0 0 2px #f6c448) drop-shadow(0 0 5px rgba(246, 196, 72, 0.7)); }
 .fab.dragging { cursor: grabbing; opacity: 0.85; }
 
-/* ---- 面板：上面图标格子，下面合成树 ---- */
+/* ---- 面板：左右两栏，图标格子 + 配方（配方在朝屏幕中间那侧） ---- */
 .panel {
   --own: #5fd38a;
   --line: rgba(255, 255, 255, 0.38);
   position: absolute;
   display: flex;
   flex-direction: column;
-  width: 470px;
+  min-width: 470px;
   max-height: 80vh;
   border-radius: 10px;
   background: rgba(21, 17, 28, 0.92);
@@ -71,6 +71,12 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .panel-body::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
 
 .empty { margin: 4px 0; color: #9a90aa; }
+
+.shop { display: flex; align-items: flex-start; gap: 10px; }
+.panel.detail-left .shop { flex-direction: row-reverse; }
+.shop-grid { flex: none; width: 450px; }
+/* 格子往下滚时配方停在顶上 */
+.shop-detail { flex: none; position: sticky; top: 0; width: 290px; }
 .section-title { margin: 0 0 6px; color: #9a90aa; font-size: 11px; }
 .section-title.sub { margin-top: 10px; }
 
@@ -122,7 +128,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 }
 
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
-.detail { margin-top: 10px; padding: 10px 6px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.detail { padding: 10px 6px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
 .tree { display: flex; justify-content: center; }
 .troot { display: flex; flex-direction: column; align-items: center; }
 
