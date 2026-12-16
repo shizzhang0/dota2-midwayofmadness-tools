@@ -24,6 +24,8 @@ let last = null;
 let data = null;
 let owned = new Map();
 let shown = ""; // 上次画面板用的英雄 + 物品，没变就不重画
+// 合成树往下点到哪了：root 是格子里选中的那件，path 是从它往下点开过的配件
+let drill = { root: null, path: [] };
 
 const saved = load();
 const state = {
@@ -63,7 +65,7 @@ function el(tag, props = {}, ...children) {
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v);
   }
-  for (const c of children.flat()) if (c != null && c !== false) e.append(c);
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) e.append(c);
   return e;
 }
 
@@ -241,7 +243,6 @@ function renderPanel(force = false) {
 /** 中间件是推算出来的，游戏文件里没有顺序：按价格从低到高，和商店一样 */
 const byCost = (ids) => [...ids].sort((a, b) => (item(a).cost || 0) - (item(b).cost || 0));
 
-const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "miss");
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的合成树（几组共用一个选中、一棵树）。格子顺序固定，买了东西位置也不跳。
  *  groups：[{ ids, title?, dense? }]，dense 的格子小一号（装备页下面的中间件）；
@@ -284,31 +285,125 @@ function shop(groups, { targets = [] } = {}) {
   return [...blocks, sel ? detail(sel, trees.get(sel), { targets }) : null].filter(Boolean);
 }
 
-/** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆。
+/** 选中那件的配方，只画一层，和游戏商店一样：
+ *    这件
+ *    ├ 几种配法都要的配件（同样的几件并成一格，写 ×2）
+ *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"；已有配件最多的那种排第一、标绿
+ *    └ 卷轴（要的话）
+ *  身上有的打勾、有一部分配件的虚线框；还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
  *  下面再列它能合成本英雄的哪些古董、装备 */
 function detail(id, tree, { targets = [] } = {}) {
-  const done = owned.has(id);
-  const alts = [];
-  const node = (n, root = false) => {
-    const it = item(n.id);
-    if (n.alts?.length) alts.push([n.id, n.alts]);
-    const own = root ? done : n.owned;
-    const box = el(
-      "div",
-      { class: `tbox ${root ? `root${done ? " own" : ""}` : mark(n)}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-      el("span", { class: "tic" }, icon(n.id, root ? "ic-root" : "ic-node")),
-      el("span", { class: "tn", text: it.name }),
-      own ? null : it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
-      !own && n.scroll ? el("span", { class: "tsc", text: `+卷轴 ${n.scroll}` }) : null,
-    );
-    const kids = !own && n.children ? el("div", { class: "kids" }, n.children.map((c) => el("div", { class: "tnode" }, node(c)))) : null;
-    return [box, kids];
+  if (drill.root !== id) drill = { root: id, path: [] };
+  // 顺着点过的路径往下找；找不到（比如那件已经买到了、不用再拆）就停在找得到的那层
+  const trail = [tree];
+  for (const pid of drill.path) {
+    const next = subNodes(trail.at(-1)).find((c) => c.id === pid && c.children);
+    if (!next) break;
+    trail.push(next);
+  }
+  drill.path = trail.slice(1).map((n) => n.id);
+  const cur = trail.at(-1);
+  const done = trail.length === 1 && owned.has(id);
+  const go = (path) => {
+    drill.path = path;
+    renderPanel(true);
   };
-  const uses = targets.filter((tg) => tg !== id && contains(tg, id));
+
+  const crumbs =
+    trail.length > 1
+      ? el(
+          "div",
+          { class: "crumbs" },
+          trail.map((n, i) =>
+            i < trail.length - 1
+              ? [
+                  el("button", { type: "button", class: "crumb", text: name(n.id), onclick: () => go(drill.path.slice(0, i)) }),
+                  el("span", { class: "crumb-sep", text: "›" }),
+                ]
+              : el("span", { class: "crumb cur", text: name(n.id) }),
+          ),
+        )
+      : null;
+
+  const it = item(cur.id);
+  const top = el(
+    "div",
+    { class: `tbox root${done ? " own" : ""}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
+    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
+    el("span", { class: "tn", text: it.name }),
+    done || !it.cost ? null : el("span", { class: "tc", text: String(it.cost) }),
+  );
+
+  // 一格：同样的配件并在一起（配方要两件护腕就是一格 ×2）
+  const part = (nodes) => {
+    const pid = nodes[0].id;
+    const pit = item(pid);
+    const have = nodes.filter((n) => n.owned).length;
+    const m = have === nodes.length ? "own" : have || nodes.some((n) => n.value > 0) ? "part" : "miss";
+    const open = nodes.some((n) => !n.owned && n.children);
+    const tip = [
+      pit.cost ? `${pit.name} · ${pit.cost} 金` : pit.name,
+      nodes.length > 1 ? `要 ${nodes.length} 件，已有 ${have} 件` : null,
+      open ? "点一下看它的配方" : null,
+    ];
+    return el(
+      open ? "button" : "div",
+      {
+        type: open ? "button" : null,
+        class: `tbox ${m}${open ? " open" : ""}`,
+        title: tip.filter(Boolean).join("\n"),
+        onclick: open ? () => go([...drill.path, pid]) : null,
+      },
+      el("span", { class: "tic" }, icon(pid, "ic-node"), nodes.length > 1 ? el("span", { class: "cnt", text: `×${nodes.length}` }) : null),
+      el("span", { class: "tn", text: pit.name }),
+      m === "own" || !pit.cost ? null : el("span", { class: "tc", text: String(pit.cost) }),
+    );
+  };
+  const parts = (nodes) => groupById(nodes).map(part);
+
+  let kids = [];
+  if (!done && cur.routes) {
+    const routes = [...cur.routes].sort((a, b) => b.best - a.best); // 用的那条排第一
+    const common = commonIds(routes.map((r) => r.ids));
+    kids = parts(splitOff(routes[0].children, common)[0]);
+    if (routes.length > 1) {
+      const rest = routes.map((r) => splitOff(r.children, common)[1]);
+      const lead = rest[0].reduce((s, n) => s + n.value, 0) > 0; // 第一种已经有配件了才标绿
+      kids.push(
+        el(
+          "div",
+          { class: "choice", title: "这几种配法任选一种" },
+          // "或"和后面那种配法连在一起，换行时新的一行从"或"开始
+          rest.map((nodes, i) => {
+            const opt = el("div", { class: `opt${i === 0 && lead ? " pick" : ""}` }, parts(nodes));
+            return i ? el("div", { class: "alt" }, el("span", { class: "or", text: "或" }), opt) : opt;
+          }),
+        ),
+      );
+    }
+    if (cur.scroll) {
+      kids.push(
+        el(
+          "div",
+          { class: "tbox scroll", title: `卷轴 ${cur.scroll} 金，合成时另付` },
+          el("span", { class: "tic" }, el("img", { class: "ic-node", src: "img/recipe.png", alt: "" })),
+          el("span", { class: "tn", text: "卷轴" }),
+          el("span", { class: "tc", text: String(cur.scroll) }),
+        ),
+      );
+    }
+  }
+
+  const uses = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
   return el(
     "div",
     { class: "detail" },
-    el("div", { class: "tree" }, el("div", { class: "troot" }, node(tree, true))),
+    crumbs,
+    el(
+      "div",
+      { class: "tree" },
+      el("div", { class: "troot" }, top, kids.length ? el("div", { class: "kids" }, kids.map((k) => el("div", { class: "tnode" }, k))) : null),
+    ),
     uses.length
       ? el(
           "div",
@@ -317,14 +412,39 @@ function detail(id, tree, { targets = [] } = {}) {
           uses.map((u) => el("span", { class: "use", title: name(u) }, icon(u, "ic-sm"), el("span", { text: name(u) }))),
         )
       : null,
-    alts.length
-      ? el(
-          "div",
-          { class: "alts" },
-          alts.map(([of, list]) => el("div", {}, `${name(of)}：`, el("span", { text: `另一种配法可用 ${list.map(name).join(" / ")}` }))),
-        )
-      : null,
   );
+}
+
+/** 一个节点下一层的所有配件（几种配法都算，用的那条在前），点开时按 id 找 */
+const subNodes = (n) => [...(n.routes || [])].sort((a, b) => b.best - a.best).flatMap((r) => r.children);
+
+/** 几种配法都要的配件：id → 件数（取各条配方里最少的件数） */
+function commonIds(routes) {
+  const count = (ids) => ids.reduce((m, c) => m.set(c, (m.get(c) || 0) + 1), new Map());
+  const [first, ...others] = routes.map(count);
+  for (const m of others) for (const [c, k] of first) first.set(c, Math.min(k, m.get(c) || 0));
+  return first;
+}
+
+/** 把一条配方拆出来的子节点分成两份：common 里的那几件、剩下的 */
+function splitOff(children, common) {
+  const left = new Map(common);
+  const shared = [];
+  const rest = [];
+  for (const n of children) {
+    if (left.get(n.id) > 0) {
+      left.set(n.id, left.get(n.id) - 1);
+      shared.push(n);
+    } else rest.push(n);
+  }
+  return [shared, rest];
+}
+
+/** 同样的配件并成一组，按第一次出现的顺序 */
+function groupById(nodes) {
+  const groups = new Map();
+  for (const n of nodes) groups.set(n.id, [...(groups.get(n.id) || []), n]);
+  return [...groups.values()];
 }
 
 /** target 的配方（往下所有层、所有配法）里有没有 part */

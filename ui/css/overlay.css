@@ -124,7 +124,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
 .detail { margin-top: 10px; padding: 10px 6px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
-.tree { display: flex; justify-content: center; min-width: max-content; }
+.tree { display: flex; justify-content: center; }
 .troot { display: flex; flex-direction: column; align-items: center; }
 
 .tbox { display: flex; flex-direction: column; align-items: center; width: 62px; text-align: center; }
@@ -143,7 +143,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
   line-height: 1.25;
 }
 .tc { color: #b59a52; font-size: 10px; font-variant-numeric: tabular-nums; }
-.tsc { color: #8d8399; font-size: 10px; white-space: nowrap; }
 
 .tbox.root { width: 110px; }
 .tbox.root .tn { font-size: 13px; font-weight: 600; color: #f3ecd9; }
@@ -164,7 +163,61 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .tnode:first-child::before, .tnode:last-child::after { border-top: 0; }
 .tnode:only-child::before { display: none; }
 
-.alts { margin-top: 8px; color: #8d8399; font-size: 11px; }
+/* 还能再拆的配件：点一下钻进去；右上角一个小箭头 */
+button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tbox.open .tic::before {
+  content: "▸";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #3a3150;
+  color: #f6c448;
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+}
+.tbox.open:hover .tic { border-color: #f6c448; border-style: solid; }
+.tbox.open:hover .tn { color: #f6c448; }
+.cnt {
+  position: absolute;
+  left: -3px;
+  bottom: -3px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: rgba(21, 17, 28, 0.92);
+  color: #e9e4f0;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 13px;
+}
+.tbox.scroll .tn { color: #c9b77a; }
+
+/* 几种配法任选一种。放不下时框里换行（三叉戟有 4 种），别的配件和卷轴不缩 */
+.tnode:has(> .choice) { min-width: 0; }
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 3px 2px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+}
+.opt { display: flex; gap: 2px; padding: 3px 1px 2px; border-radius: 5px; }
+.opt.pick { background: rgba(95, 211, 138, 0.08); box-shadow: inset 0 0 0 1px rgba(95, 211, 138, 0.4); }
+.alt { display: flex; }
+.or { align-self: center; padding: 0 3px 14px; color: #8d8399; font-size: 11px; }
+
+/* 往下点过时的路径：前面的能点回去 */
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; margin-bottom: 8px; font-size: 11px; }
+.crumb { padding: 1px 5px; border: 0; border-radius: 4px; background: none; color: #c9b77a; font: inherit; cursor: pointer; }
+.crumb:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
+.crumb.cur { color: #e9e4f0; cursor: default; }
+.crumb-sep { color: #6f6680; }
 
 /* 能合成 */
 .uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
