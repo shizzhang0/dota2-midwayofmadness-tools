@@ -321,16 +321,16 @@ function shop(groups, { main = [], notes = {} } = {}) {
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"；已有配件最多的那种排第一、标绿
  *    └ 卷轴（要的话）
  *  身上有的打勾、有一部分配件的角上绿点（和格子一样）；还能再拆的配件点一下钻进去看它的配方（已经有的也能），上面的路径点回去。
- *  正在看的这件（或它上面哪层）已经有了，照样画配方，配件只是不再标有没有。
+ *  正在看的这件已经有了也照样画配方，配件照样按身上的物品标：绿勾只表示"身上有这件"，没有别的意思。
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, tree, { targets = [], note = null } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
-  // 已经有的也照样画配方，只是不再按身上有没有打勾、加绿点（已经合成了，这里只是看它怎么配）：
-  // 换成一棵不看身上物品的树，标 owned
-  const plainTree = (pid) => ({ ...buildTree(pid, data.items, new Map()), owned: true });
+  // 已经有的也照样画配方，配件照样按身上的物品标（身上另外有一件锁子甲，相位鞋的配方里锁子甲就打勾）：
+  // 已有的那件在树里是叶子，点进去时按身上物品重新建它的树，标 owned
+  const ownedTree = (pid) => ({ ...buildTree(pid, data.items, owned), owned: true });
   // 顺着点过的路径往下找；找不到（比如换了配法）就停在找得到的那层
-  const trail = [owned.has(id) ? plainTree(id) : tree];
+  const trail = [owned.has(id) ? { ...tree, owned: true } : tree];
   for (const step of drill.path) {
     // 路径里每步是物品名，点的是已有的那件时后面带 "!"（臂甲要两个护腕、有一个时，点哪个就进哪个）
     const pid = step.replace(/!$/, "");
@@ -338,12 +338,11 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     const same = subNodes(trail.at(-1)).filter((c) => c.id === pid);
     const next = same.find((c) => !!c.owned === step.endsWith("!")) || same[0];
     if (!next) break;
-    trail.push(next.owned && !next.routes ? plainTree(pid) : next);
+    trail.push(next.owned && !next.routes ? ownedTree(pid) : next);
   }
   drill.path = drill.path.slice(0, trail.length - 1);
   const cur = trail.at(-1);
   const done = cur.owned; // 正在看的这件身上已经有了：标绿打勾
-  const plain = trail.some((n) => n.owned); // 它或者它上面哪层已经有了：下面的配件不标有没有
   const go = (path) => {
     drill.path = path;
     renderPanel(true);
@@ -384,7 +383,7 @@ function detail(id, tree, { targets = [], note = null } = {}) {
   const part = (n) => {
     const pid = n.id;
     const pit = item(pid);
-    const m = plain ? "plain" : n.owned ? "own" : n.value > 0 ? "part" : "miss";
+    const m = n.owned ? "own" : n.value > 0 ? "part" : "miss";
     const open = !!pit.recipe; // 还能再拆的都能点进去，已经有的也一样
     const tip = [pit.cost ? `${pit.name} · ${pit.cost} 金` : pit.name, open ? "点一下看它的配方" : null];
     return el(
