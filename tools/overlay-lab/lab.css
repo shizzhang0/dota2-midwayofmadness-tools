@@ -1,0 +1,189 @@
+/* 不在根上设 color-scheme：iframe 里的覆盖层没设，两边不一致时浏览器会给 iframe 垫一层不透明底色，
+   覆盖层就不透明了。暗色只设在右边的控制栏上 */
+html, body {
+  margin: 0;
+  height: 100%;
+  font: 13px/1.45 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+body { display: flex; background: #0c0a10; color: #e9e4f0; }
+
+/* ---- 左边：画面 ---- */
+.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.screen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #3a3346, 0 6px 30px rgba(0, 0, 0, 0.6);
+}
+.scale { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: #8d8399; font-size: 12px; }
+
+.bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.bg.dark {
+  background:
+    radial-gradient(ellipse 60% 50% at 55% 45%, #2b3a2f 0%, transparent 70%),
+    radial-gradient(ellipse 40% 35% at 25% 70%, #3b2a2a 0%, transparent 70%),
+    linear-gradient(160deg, #1a1f2a 0%, #141a17 55%, #0e1012 100%);
+}
+.bg.bright {
+  background:
+    radial-gradient(ellipse 35% 30% at 30% 35%, #c9b98a 0%, transparent 70%),
+    radial-gradient(ellipse 45% 40% at 70% 60%, #8fb36a 0%, transparent 70%),
+    radial-gradient(ellipse 30% 25% at 55% 20%, #d8d2bd 0%, transparent 70%),
+    linear-gradient(160deg, #9cc07a 0%, #7fa55c 50%, #a3a070 100%);
+}
+.bg.grey { background: #777; }
+.bg.image { background-color: #000; }
+
+/* Dota 界面的大致位置（16:9，按比例），看覆盖层会不会挡住它们 */
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud[hidden] { display: none; }
+.hud > div {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 22px;
+}
+.hud-top { left: 27%; top: 0; width: 46%; height: 6.5%; border-top: 0; }
+.hud-map { left: 0; bottom: 0; width: 14.5%; height: 25.5%; border-left: 0; border-bottom: 0; }
+.hud-bottom { left: 26%; bottom: 0; width: 50%; height: 13%; border-bottom: 0; }
+.hud-shop { right: 0; bottom: 0; width: 14%; height: 9%; border-right: 0; border-bottom: 0; }
+
+#ov { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+
+/* 吃鼠标的区域：游戏里只有这些地方接收鼠标，其余点穿到游戏 */
+.hits { position: absolute; inset: 0; pointer-events: none; }
+.hits[hidden] { display: none; }
+.hit { position: absolute; box-sizing: border-box; border: 2px dashed #4fc3ff; background: rgba(79, 195, 255, 0.08); }
+
+/* ---- 右边：控制 ---- */
+.side {
+  color-scheme: dark;
+  width: 360px;
+  flex: none;
+  overflow: auto;
+  padding: 14px 16px 20px;
+  border-left: 1px solid #2f2740;
+  background: #15111c;
+  box-sizing: border-box;
+}
+h1 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #f6c448; letter-spacing: 0.04em; }
+section { margin-top: 14px; padding-top: 12px; border-top: 1px solid #2f2740; }
+
+.status { margin: 0; padding: 6px 10px; border-radius: 6px; font-size: 12px; }
+.status.on { color: #6fcf8e; background: rgba(111, 207, 142, 0.1); }
+.status.warn { color: #f0b45a; background: rgba(240, 180, 90, 0.1); }
+.status.off { color: #9a90aa; background: rgba(255, 255, 255, 0.05); }
+
+.check { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; cursor: pointer; }
+.check input { margin: 2px 0 0; }
+.field { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.field select { flex: 1; }
+select, input[type="search"], button { font: inherit; }
+#hero { width: 100%; }
+.hint { margin: 6px 0 0; color: #8d8399; font-size: 11px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.row button, .picker-head button {
+  padding: 3px 10px;
+  border: 1px solid #3a3346;
+  border-radius: 6px;
+  background: #1f1929;
+  color: #e9e4f0;
+  cursor: pointer;
+}
+.row button:hover, .picker-head button:hover { border-color: #f6c448; }
+
+/* 物品格子：物品图 88×64 */
+.slot-group { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.slot-label { width: 3.2em; flex: none; color: #9a90aa; font-size: 12px; }
+.slot-row { display: flex; gap: 4px; }
+.slot { position: relative; }
+.slot-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 31px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #3a3346;
+  border-radius: 4px;
+  background: #0f0c14;
+  color: #5d5470;
+  cursor: pointer;
+}
+.slot-btn:hover { border-color: #f6c448; }
+.slot-btn img { width: 100%; height: 100%; object-fit: cover; }
+.slot-btn .noimg { font-size: 9px; color: #cfc6dc; }
+.plus { font-size: 16px; }
+.slot-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ef6b6b;
+  color: #fff;
+  font-size: 11px;
+  line-height: 15px;
+  cursor: pointer;
+}
+.slot:hover .slot-x { display: block; }
+
+details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #2f2740; }
+summary { cursor: pointer; color: #9a90aa; font-size: 12px; }
+pre {
+  max-height: 320px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: #0f0c14;
+  color: #cfc6dc;
+  font: 11px/1.4 Consolas, "Cascadia Mono", monospace;
+}
+
+/* ---- 选物品 ---- */
+dialog {
+  color-scheme: dark;
+  width: min(760px, 90vw);
+  max-height: 80vh;
+  padding: 0;
+  border: 1px solid #3a3346;
+  border-radius: 10px;
+  background: #15111c;
+  color: #e9e4f0;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.picker-head { position: sticky; top: 0; display: flex; gap: 8px; padding: 10px 12px; background: #15111c; border-bottom: 1px solid #2f2740; }
+.picker-head input { flex: 1; padding: 4px 8px; border: 1px solid #3a3346; border-radius: 6px; background: #0f0c14; color: #e9e4f0; }
+.pick-list { padding: 4px 12px 12px; }
+.pick-list h3 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: #f6c448; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+.pick {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #1f1929;
+  color: #e9e4f0;
+  text-align: left;
+  cursor: pointer;
+}
+.pick:hover { border-color: #f6c448; }
+.pick img, .pick .noimg { width: 36px; height: 26px; border-radius: 3px; object-fit: cover; background: #0f0c14; }
+.pick-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.pick-cost { color: #f6c448; font-size: 11px; }

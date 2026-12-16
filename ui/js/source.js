@@ -8,7 +8,7 @@ export const isTauri = () => !!window.__TAURI__;
 
 export function invoke(cmd, args) {
   if (isTauri()) return window.__TAURI__.core.invoke(cmd, args);
-  return Promise.resolve(fakeInvoke(cmd));
+  return Promise.resolve(fakeInvoke(cmd, args));
 }
 
 /** 事件：`gsi`（每个 GSI 包，payload 是解析好的 JSON）、`dota-front`（Dota 是否在前台，变了才发） */

@@ -1,7 +1,17 @@
-/** 浏览器里打开页面时用的假数据：一秒一包，时钟往前走。只用来调界面，正式版走不到这里。
+/** 浏览器里打开页面时用的假数据。只用来调界面，正式版走不到这里。两种用法：
+ *  - 直接打开 overlay.html / index.html：自己造数据，一秒一包，时钟往前走
+ *  - 被覆盖层测试台（tools/overlay-lab/）用 iframe 嵌着、地址带 `?lab`：数据由测试台发进来，
+ *    覆盖层报给 Rust 的"吃鼠标的区域"改成发回测试台，在那边画出来
  *  只有 GSI 配置里开着的那几段：provider、map、hero、items（见 src-tauri/src/gsicfg.rs）。 */
 
-export function fakeInvoke(cmd) {
+const lab = window.parent !== window && new URLSearchParams(location.search).has("lab");
+
+/** 发给测试台。只发给同源的上层页面 */
+function toLab(msg) {
+  window.parent.postMessage(msg, location.origin);
+}
+
+export function fakeInvoke(cmd, args) {
   switch (cmd) {
     case "gsi_status":
       return {
@@ -11,13 +21,24 @@ export function fakeInvoke(cmd) {
         cfg: { ok: true, changed: false, path: "（浏览器预览，假数据）", message: "配置已是最新" },
       };
     case "dota_front":
-      return true;
+      return true; // 测试台模式下真正的值随后由测试台发过来
+    case "set_hit_rects":
+      if (lab) toLab({ type: "hit-rects", rects: args?.rects || [], dpr: devicePixelRatio });
+      return null;
     default:
       return null;
   }
 }
 
 export function fakeListen(event, cb) {
+  if (lab) {
+    window.addEventListener("message", (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent) return;
+      if (e.data?.type === event) cb(e.data.payload);
+    });
+    toLab({ type: "listen", event }); // 测试台收到后马上把当前状态发过来
+    return;
+  }
   if (event === "dota-front") {
     cb(true);
     return;
