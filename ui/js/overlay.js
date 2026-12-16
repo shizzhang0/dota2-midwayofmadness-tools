@@ -5,8 +5,9 @@
  *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板。
  *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
  *  小图标和面板的位置、展开状态、选中哪件都记在 localStorage。
- *  面板像商店，一页从上往下：本英雄的古董池、装备池、配方中间件（按配方推算）的图标格子，
- *  最下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
+ *  面板像商店，一页从上往下：本英雄的古董池、装备池的图标格子（各自按价格从低到高），
+ *  最下面是选中那件的配方，身上（含背包、储藏处）已有的标绿。
+ *  中间件不单独列（里面也有古董，分不清），要看从配方里点进去。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -233,29 +234,26 @@ function renderPanel(force = false) {
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
   const groups = [
-    { ids: h.antiques, title: `古董 ${h.antiques.length}` },
-    { ids: h.items, title: `装备 ${h.items.length}` },
-    { ids: byCost(h.intermediates), title: `中间件 ${h.intermediates.length}　合成上面这些要经过的，按价格排`, dense: true },
+    { ids: byCost(h.antiques), title: "古董" },
+    { ids: byCost(h.items), title: "装备" },
   ].filter((g) => g.ids.length);
   body.replaceChildren(...shop(groups, { targets: [...h.antiques, ...h.items] }));
 }
 
-/** 中间件是推算出来的，游戏文件里没有顺序：按价格从低到高，和商店一样 */
+/** 按价格从低到高，和商店一样；同价的按游戏文件里的顺序。买了东西位置也不跳 */
 const byCost = (ids) => [...ids].sort((a, b) => (item(a).cost || 0) - (item(b).cost || 0));
 
 
-/** 商店式的一页：一组或几组图标格子 + 选中那件的合成树（几组共用一个选中、一棵树）。格子顺序固定，买了东西位置也不跳。
- *  groups：[{ ids, title?, dense? }]，dense 的格子小一号（装备页下面的中间件）；
+/** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
+ *  groups：[{ ids, title? }]；
  *  targets：本英雄的古董 + 装备，详情里列"能合成"用 */
 function shop(groups, { targets = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
   if (!trees.has(sel)) {
-    // 没选过（或换了英雄）：在古董、装备里选已有配件最多的那件，一件都没有就选第一件；不挑中间件
-    const main = groups.filter((g) => !g.dense).flatMap((g) => g.ids);
-    const pool = main.length ? main : ids;
-    sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
+    // 没选过（或换了英雄）：选已有配件最多的那件，一件都没有就选第一件
+    sel = ids.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), ids[0]);
   }
   const cell = (id) => {
     const done = owned.has(id);
@@ -270,7 +268,7 @@ function shop(groups, { targets = [] } = {}) {
           state.sel = id;
           save();
           renderPanel(true);
-          // 点的是下面的中间件时，树可能在可视范围下面：滚到能看见
+          // 点的是下面几行时，配方可能在可视范围下面：滚到能看见
           $("panel-body").querySelector(".detail")?.scrollIntoView({ block: "nearest" });
         },
       },
@@ -279,7 +277,7 @@ function shop(groups, { targets = [] } = {}) {
   };
   const blocks = groups.flatMap((g, i) => [
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
-    el("div", { class: g.dense ? "grid dense" : "grid" }, g.ids.map(cell)),
+    el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
   // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
   return [...blocks, sel ? detail(sel, trees.get(sel), { targets }) : null].filter(Boolean);
