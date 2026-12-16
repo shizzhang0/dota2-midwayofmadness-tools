@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>覆盖层测试台</title>
+  <link rel="stylesheet" href="lab.css">
+  <script type="module" src="lab.js"></script>
+</head>
+<body>
+  <!-- 左边：假的游戏画面，覆盖层按选的分辨率铺满，再整体缩小到放得下 -->
+  <div class="stage" id="stage">
+    <div class="screen" id="screen">
+      <div class="bg dark" id="bg"></div>
+      <div class="hud" id="hud" aria-hidden="true">
+        <div class="hud-top">顶栏</div>
+        <div class="hud-map">小地图</div>
+        <div class="hud-bottom">英雄、技能、物品栏</div>
+        <div class="hud-shop">商店、信使</div>
+      </div>
+      <iframe id="ov" src="/ui/overlay.html?lab" title="覆盖层"></iframe>
+      <div class="hits" id="hits" aria-hidden="true"></div>
+    </div>
+    <p class="scale" id="scale"></p>
+  </div>
+
+  <!-- 右边：模拟 GSI 推来的东西 -->
+  <aside class="side">
+    <h1>覆盖层测试台</h1>
+    <p class="status" id="status"></p>
+
+    <section>
+      <h2>游戏</h2>
+      <label class="check"><input type="checkbox" id="front"> Dota 在前台</label>
+      <label class="check"><input type="checkbox" id="event"> 在迷乱奇境对局里（关掉 = 普通对局）</label>
+      <label class="check"><input type="checkbox" id="feed"> 一直在推数据（关掉后 15 秒算断开）</label>
+    </section>
+
+    <section>
+      <h2>英雄</h2>
+      <select id="hero"></select>
+    </section>
+
+    <section>
+      <h2>身上的物品</h2>
+      <div id="slots"></div>
+      <p class="hint">点格子放物品，右键或 × 拿掉</p>
+      <div class="row">
+        <button type="button" id="random">随机放几件本英雄的配件</button>
+        <button type="button" id="clear">清空</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>画面</h2>
+      <label class="field">分辨率 <select id="res"></select></label>
+      <label class="field">背景 <select id="bgsel"></select></label>
+      <input type="file" id="bgfile" accept="image/*" hidden>
+      <label class="check"><input type="checkbox" id="showhud"> 标出 Dota 界面的大致位置</label>
+      <label class="check"><input type="checkbox" id="showhits"> 标出吃鼠标的区域（其余地方在游戏里会点穿到游戏）</label>
+      <div class="row">
+        <button type="button" id="resetpos">覆盖层复原（位置、展开、分页）</button>
+        <button type="button" id="reload">重新载入覆盖层</button>
+      </div>
+    </section>
+
+    <details>
+      <summary>发给覆盖层的 GSI 包</summary>
+      <pre id="packet"></pre>
+    </details>
+  </aside>
+
+  <dialog id="picker">
+    <form method="dialog" class="picker-head">
+      <input type="search" id="q" placeholder="搜物品名" autocomplete="off">
+      <button type="submit" value="cancel">关闭</button>
+    </form>
+    <div id="pick-list" class="pick-list"></div>
+  </dialog>
+</body>
+</html>
