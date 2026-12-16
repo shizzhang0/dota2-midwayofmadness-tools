@@ -357,7 +357,6 @@ function detail(id, tree, { targets = [] } = {}) {
       el("span", { class: "tic" }, icon(pid, "ic-node"), nodes.length > 1 ? el("span", { class: "cnt", text: `×${nodes.length}` }) : null),
       el("span", { class: "tn", text: pit.name }),
       m === "own" || !pit.cost ? null : el("span", { class: "tc", text: String(pit.cost) }),
-      open ? el("span", { class: "hint", text: "配方 ›" }) : null,
     );
   };
   const parts = (nodes) => groupById(nodes).map(part);
