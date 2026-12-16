@@ -8,8 +8,8 @@
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
  *  本英雄池子里的、只能从限时特惠格子换出来的（斧王的原力鞋这种），和合成它们要经过的中间件放在一起，
  *  按游戏的 IsAntique 分进古董或装备。
- *  选中那件的配方放在格子旁边、朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
- *  格子往下滚时配方停在顶上。身上（含背包、储藏处）已有的标绿。
+ *  选中那件的配方是挂在格子旁边的一张卡片，朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
+ *  只有内容那么高，下面的空处穿透到游戏。身上（含背包、储藏处）已有的标绿。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -46,6 +46,8 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const fab = $("fab");
 const panel = $("panel");
+const panelMain = $("panel-main");
+const side = $("panel-side");
 
 function load() {
   try {
@@ -132,7 +134,8 @@ let reported = "";
 function reportRects() {
   const rects = [];
   if (!document.body.classList.contains("hidden")) {
-    for (const e of [fab, panel]) {
+    // 面板是两块：格子那块和配方卡片，中间、卡片下面的空处穿透到游戏
+    for (const e of panel.hidden ? [fab] : [fab, panelMain, side]) {
       if (e.hidden) continue;
       const r = e.getBoundingClientRect();
       rects.push([r.left, r.top, r.width, r.height].map((v) => Math.round(v * devicePixelRatio)));
@@ -232,6 +235,9 @@ function renderPanel(force = false) {
   if (!h) {
     $("panel-who").replaceChildren(el("span", { class: "hero-name", text: "迷乱奇境" }));
     body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里显示它的古董、装备和合成路径。" : "池子数据还没读出来。" }));
+    side.replaceChildren();
+    side.hidden = true;
+    place();
     return;
   }
   const portrait = heroIcon(data, hero);
@@ -251,7 +257,13 @@ function renderPanel(force = false) {
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((g) => g.ids.length);
   const main = [...h.antiques, ...h.items];
-  body.replaceChildren(...shop(groups, { main, notes }));
+  const { blocks, card } = shop(groups, { main, notes });
+  body.replaceChildren(...blocks);
+  side.replaceChildren(...(card ? [card] : []));
+  side.hidden = !card;
+  // 配方卡片出现、变宽会改面板宽度；面板在小图标左边时要跟着挪。ResizeObserver 也会调，
+  // 但页面不在前台渲染时它不触发，这里直接调一次
+  place();
 }
 
 /** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -294,20 +306,13 @@ function shop(groups, { main = [], notes = {} } = {}) {
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
-  // 两栏：格子、配方（左右顺序由 place() 按面板在哪边定）
-  return [
-    el(
-      "div",
-      { class: "shop" },
-      el("div", { class: "shop-grid" }, blocks),
-      el("div", { class: "shop-detail" }, sel ? detail(sel, trees.get(sel), { targets: ids, note: notes[sel] }) : null),
-    ),
-  ];
+  // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
+  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, trees.get(sel), { targets: ids, note: notes[sel] }) : null };
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
  *    这件
- *    ├ 几种配法都要的配件（同样的几件并成一格，写 ×2）
+ *    ├ 几种配法都要的配件（同样的几件分开画、挨着放，已有的在前）
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"；已有配件最多的那种排第一、标绿
  *    └ 卷轴（要的话）
  *  身上有的打勾、有一部分配件的虚线框；还能再拆的配件点一下钻进去看它的配方（已经有的也能），上面的路径点回去。
@@ -321,15 +326,16 @@ function detail(id, tree, { targets = [], note = null } = {}) {
   const plainTree = (pid) => ({ ...buildTree(pid, data.items, new Map()), owned: true });
   // 顺着点过的路径往下找；找不到（比如换了配法）就停在找得到的那层
   const trail = [owned.has(id) ? plainTree(id) : tree];
-  for (const pid of drill.path) {
+  for (const step of drill.path) {
+    // 路径里每步是物品名，点的是已有的那件时后面带 "!"（臂甲要两个护腕、有一个时，点哪个就进哪个）
+    const pid = step.replace(/!$/, "");
     if (!item(pid).recipe) break;
-    // 同样的配件有几件（臂甲要两个护腕）时先进还没有的那件，看得到还差什么；都有了才进已有的
     const same = subNodes(trail.at(-1)).filter((c) => c.id === pid);
-    const next = same.find((c) => !c.owned) || same[0];
+    const next = same.find((c) => !!c.owned === step.endsWith("!")) || same[0];
     if (!next) break;
     trail.push(next.owned && !next.routes ? plainTree(pid) : next);
   }
-  drill.path = trail.slice(1).map((n) => n.id);
+  drill.path = drill.path.slice(0, trail.length - 1);
   const cur = trail.at(-1);
   const done = cur.owned; // 正在看的这件身上已经有了：标绿打勾
   const plain = trail.some((n) => n.owned); // 它或者它上面哪层已经有了：下面的配件不标有没有
@@ -369,32 +375,28 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
   );
 
-  // 一格：同样的配件并在一起（配方要两件护腕就是一格 ×2）
-  const part = (nodes) => {
-    const pid = nodes[0].id;
+  // 一格一件：配方要两个护腕就画两格，不写 ×2
+  const part = (n) => {
+    const pid = n.id;
     const pit = item(pid);
-    const have = nodes.filter((n) => n.owned).length;
-    const m = plain ? "plain" : have === nodes.length ? "own" : have || nodes.some((n) => n.value > 0) ? "part" : "miss";
+    const m = plain ? "plain" : n.owned ? "own" : n.value > 0 ? "part" : "miss";
     const open = !!pit.recipe; // 还能再拆的都能点进去，已经有的也一样
-    const tip = [
-      pit.cost ? `${pit.name} · ${pit.cost} 金` : pit.name,
-      nodes.length > 1 ? (plain ? `要 ${nodes.length} 件` : `要 ${nodes.length} 件，已有 ${have} 件`) : null,
-      open ? "点一下看它的配方" : null,
-    ];
+    const tip = [pit.cost ? `${pit.name} · ${pit.cost} 金` : pit.name, open ? "点一下看它的配方" : null];
     return el(
       open ? "button" : "div",
       {
         type: open ? "button" : null,
         class: `tbox ${m}${open ? " open" : ""}`,
         title: tip.filter(Boolean).join("\n"),
-        onclick: open ? () => go([...drill.path, pid]) : null,
+        onclick: open ? () => go([...drill.path, n.owned ? `${pid}!` : pid]) : null,
       },
-      el("span", { class: "tic" }, icon(pid, "ic-node"), nodes.length > 1 ? el("span", { class: "cnt", text: `×${nodes.length}` }) : null),
+      el("span", { class: "tic" }, icon(pid, "ic-node")),
       el("span", { class: "tn", text: pit.name }),
       m === "own" || !pit.cost ? null : el("span", { class: "tc", text: String(pit.cost) }),
     );
   };
-  const parts = (nodes) => groupById(nodes).map(part);
+  // 同样的几件挨着画，已有的排前面
+  const parts = (nodes) => groupById(nodes).flatMap((g) => [...g].sort((a, b) => b.owned - a.owned)).map(part);
 
   let kids = [];
   if (cur.routes) {
