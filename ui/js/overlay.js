@@ -44,11 +44,11 @@ const state = {
   open: saved.open === true,
   // 选中的物品。以前分页时存的是 { 分页: 物品 }，取当时那页选的
   sel: typeof saved.sel === "string" ? saved.sel : typeof saved.sel?.[saved.tab] === "string" ? saved.sel[saved.tab] : null,
-  // 配装：英雄 → 放进去的物品，按放进去的顺序
+  // 配装：英雄 → 放进去的物品，按放进去的顺序；同一件可以放几次
   plans: Object.fromEntries(
     Object.entries(saved.plans && typeof saved.plans === "object" ? saved.plans : {})
       .filter(([, ids]) => Array.isArray(ids))
-      .map(([hero, ids]) => [hero, [...new Set(ids.filter((id) => typeof id === "string"))].slice(0, PLAN_MAX)]),
+      .map(([hero, ids]) => [hero, ids.filter((id) => typeof id === "string").slice(0, PLAN_MAX)]),
   ),
 };
 
@@ -269,7 +269,7 @@ function renderPanel(force = false) {
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((g) => g.ids.length);
   const main = [...h.antiques, ...h.items];
-  // 配装里只留格子里有的（数据换过版本、英雄池子变了时，对不上的不画，也不删）
+  // 配装里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改配装时去掉）
   const ids = groups.flatMap((g) => g.ids);
   const plan = (state.plans[hero] || []).filter((id) => ids.includes(id));
   const { blocks, card } = shop(groups, { main, notes, hero, plan });
@@ -339,7 +339,7 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"（按游戏文件里的顺序）
  *    └ 卷轴（要的话）
  *  只画怎么配，不看身上有什么：有没有看配装卡片。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  右上角一个按钮把正在看的这件放进配装 / 拿出来（格子里有的才行）。
+ *  右上角一个按钮把正在看的这件放进配装（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在配装卡片里。
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, { targets = [], note = null, hero = null, plan = [] } = {}) {
@@ -359,17 +359,21 @@ function detail(id, { targets = [], note = null, hero = null, plan = [] } = {}) 
     renderPanel(true);
   };
 
-  const inPlan = plan.includes(cur.id);
-  const full = !inPlan && plan.length >= PLAN_MAX;
+  const n = plan.filter((x) => x === cur.id).length; // 配装里已经放了几件这个
+  const full = plan.length >= PLAN_MAX;
   const add =
     hero && targets.includes(cur.id)
       ? el("button", {
           type: "button",
-          class: `add-plan${inPlan ? " in" : ""}`,
+          class: `add-plan${n ? " in" : ""}`,
           disabled: full ? "" : null,
-          title: inPlan ? "点一下从配装里拿出来" : full ? `配装最多 ${PLAN_MAX} 件，先在下面拿掉一件` : "放进配装：下面列出拆到底要哪些配件",
-          text: inPlan ? "✓ 已在配装" : full ? "配装满了" : "＋ 配装",
-          onclick: () => setPlan(hero, inPlan ? plan.filter((x) => x !== cur.id) : [...plan, cur.id]),
+          title: full
+            ? `配装最多 ${PLAN_MAX} 件，先在下面拿掉一件`
+            : n
+              ? `配装里已经有 ${n} 件，再点一下再放一件；拿掉在下面点 ×`
+              : "放进配装：下面列出拆到底要哪些配件",
+          text: full ? "配装满了" : n ? `已放 ${n} · ＋1` : "＋ 配装",
+          onclick: () => setPlan(hero, [...plan, cur.id]),
         })
       : null;
 
@@ -566,7 +570,7 @@ function planCard(hero, plan) {
       el("span", { class: "cp", text: own ? "已有" : it.cost ? String(it.cost) : "" }),
     );
   };
-  const blocks = planRows(plan).map((r) =>
+  const blocks = planRows(plan).map((r, i) =>
     el(
       "div",
       { class: "pb" },
@@ -576,7 +580,7 @@ function planCard(hero, plan) {
         icon(r.id, "ic-pb"),
         el("span", { class: "pb-name", text: name(r.id) }),
         r.done ? el("span", { class: "pb-done", text: "已合成 ✓" }) : null,
-        el("button", { type: "button", class: "pb-x", title: "从配装里拿掉", text: "×", onclick: () => setPlan(hero, plan.filter((x) => x !== r.id)) }),
+        el("button", { type: "button", class: "pb-x", title: "从配装里拿掉", text: "×", onclick: () => setPlan(hero, plan.filter((_, j) => j !== i)) }),
       ),
       r.done
         ? null
