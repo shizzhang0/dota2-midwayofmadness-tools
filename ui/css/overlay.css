@@ -57,7 +57,10 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
   gap: 10px;
   padding: 7px 10px 0 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  touch-action: none;
 }
+.panel-head.dragging { cursor: grabbing; }
 .who { display: flex; align-items: center; gap: 8px; padding-bottom: 7px; }
 .portrait { width: 46px; height: 26px; border-radius: 4px; object-fit: cover; }
 .hero-name { font-size: 15px; font-weight: 600; color: #f6c448; }
@@ -83,6 +86,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
 .empty { margin: 4px 0; color: #9a90aa; }
 .section-title { margin: 0 0 6px; color: #9a90aa; font-size: 11px; }
+.section-title.sub { margin-top: 10px; }
 
 /* 物品图原图 88×64，纪念品 64×64（.sq） */
 .ic-cell, .ic-root, .ic-node, .ic-sm { display: block; flex: none; border-radius: 3px; object-fit: cover; }
@@ -90,6 +94,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
 /* ---- 图标格子：已合成的绿框打勾，有一部分配件的角上绿点，选中的金框 ---- */
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.grid.dense { grid-template-columns: repeat(9, 1fr); gap: 5px; }
 .cell {
   position: relative;
   padding: 2px;

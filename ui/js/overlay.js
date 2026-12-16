@@ -2,9 +2,11 @@
  *  窗口也不抢焦点，点完直接按技能键就行。
  *
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
- *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板；位置、展开状态、分页、每页选中哪件都记在 localStorage。
+ *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板。
+ *  面板默认贴着小图标开；按住面板标题栏能单独拖走，之后就待在那儿，双击标题栏放回小图标旁边。
+ *  小图标和面板的位置、展开状态、分页、每页选中哪件都记在 localStorage。
  *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
- *  四页：本英雄的古董池、装备池、配方中间件（按配方推算），以及商店"限时特惠"格子可能刷出的物品。
+ *  三页：本英雄的古董池、装备池（下面接着列配方中间件，按配方推算），以及商店"限时特惠"格子可能刷出的物品。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, itemIcon, heroIcon } from "./pooldata.js";
@@ -14,7 +16,7 @@ reportErrors();
 const STORE_KEY = "overlay.v1";
 const GAP = 8; // 面板和小图标之间
 const DRAG_PX = 4; // 按下后挪动超过这么多才算拖，不然算点
-const TABS = ["antiques", "items", "parts", "offer"];
+const TABS = ["antiques", "items", "offer"];
 
 let front = true;
 let lastAt = 0;
@@ -27,8 +29,11 @@ const saved = load();
 const state = {
   x: Number.isFinite(saved.x) ? saved.x : null, // null = 默认位置（左边、屏幕 24% 高）
   y: Number.isFinite(saved.y) ? saved.y : null,
+  // 面板单独拖过之后的左上角；null = 贴着小图标
+  panel: Number.isFinite(saved.panel?.x) && Number.isFinite(saved.panel?.y) ? { x: saved.panel.x, y: saved.panel.y } : null,
   open: saved.open === true,
-  tab: TABS.includes(saved.tab) ? saved.tab : "antiques",
+  // 中间件原来单独一页（"parts"），现在并进了装备页
+  tab: saved.tab === "parts" ? "items" : TABS.includes(saved.tab) ? saved.tab : "antiques",
   sel: saved.sel && typeof saved.sel === "object" ? saved.sel : {}, // 分页 → 选中的物品
 };
 
@@ -84,7 +89,8 @@ function update() {
   reportRects();
 }
 
-/** 小图标放到 state.x/y（夹在屏幕里），面板贴着它：图标在左半屏就往右开，在右半屏往左开 */
+/** 小图标放到 state.x/y（夹在屏幕里）。面板单独拖过就放在 state.panel，
+ *  没拖过就贴着小图标：图标在左半屏往右开，在右半屏往左开。都夹在屏幕里（内容变高时往上挪，存的位置不变） */
 function place() {
   const W = innerWidth;
   const H = innerHeight;
@@ -97,8 +103,10 @@ function place() {
     const pw = panel.offsetWidth;
     const ph = panel.offsetHeight;
     const toRight = state.x + size / 2 < W / 2;
-    panel.style.left = `${clamp(toRight ? state.x + size + GAP : state.x - GAP - pw, 0, W - pw)}px`;
-    panel.style.top = `${clamp(state.y, 0, Math.max(0, H - ph))}px`;
+    const left = state.panel ? state.panel.x : toRight ? state.x + size + GAP : state.x - GAP - pw;
+    const top = state.panel ? state.panel.y : state.y;
+    panel.style.left = `${clamp(left, 0, Math.max(0, W - pw))}px`;
+    panel.style.top = `${clamp(top, 0, Math.max(0, H - ph))}px`;
   }
   reportRects();
 }
@@ -123,44 +131,80 @@ function reportRects() {
 
 // ---------------------------------------------------------------- 拖动、点开
 
-let drag = null;
+/** 按住 handle 拖：挪过 DRAG_PX 才算拖，不然算点。
+ *  start() 返回起点，move(x, y) 跟着鼠标走，end(moved, ok) 松手时调（ok = false 是被系统取消了） */
+function draggable(handle, { canStart = () => true, start, move, end }) {
+  let d = null;
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !canStart(e)) return;
+    handle.setPointerCapture(e.pointerId);
+    const [x0, y0] = start();
+    d = { sx: e.clientX, sy: e.clientY, x0, y0, moved: false };
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!d) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < DRAG_PX) return;
+    if (!d.moved) handle.classList.add("dragging");
+    d.moved = true;
+    move(d.x0 + dx, d.y0 + dy);
+  });
+  const finish = (ok) => {
+    if (!d) return;
+    const moved = d.moved;
+    d = null;
+    handle.classList.remove("dragging");
+    end(moved, ok);
+  };
+  handle.addEventListener("pointerup", () => finish(true));
+  handle.addEventListener("pointercancel", () => finish(false));
+}
 
-fab.addEventListener("pointerdown", (e) => {
-  if (e.button !== 0) return;
-  fab.setPointerCapture(e.pointerId);
-  drag = { sx: e.clientX, sy: e.clientY, x0: state.x, y0: state.y, moved: false };
+// 小图标：拖到哪算哪，点一下展开 / 收起
+draggable(fab, {
+  start: () => [state.x, state.y],
+  move: (x, y) => {
+    state.x = x;
+    state.y = y;
+    place();
+  },
+  end: (moved, ok) => {
+    if (!moved && ok) {
+      state.open = !state.open;
+      panel.hidden = !state.open;
+      fab.classList.toggle("open", state.open);
+      renderPanel(true);
+    }
+    place();
+    save();
+  },
 });
 
-fab.addEventListener("pointermove", (e) => {
-  if (!drag) return;
-  const dx = e.clientX - drag.sx;
-  const dy = e.clientY - drag.sy;
-  if (!drag.moved && Math.hypot(dx, dy) < DRAG_PX) return;
-  drag.moved = true;
-  fab.classList.add("dragging");
-  state.x = drag.x0 + dx;
-  state.y = drag.y0 + dy;
-  place();
+// 面板：按住标题栏（分页按钮除外）拖走，存下拖到的位置；双击标题栏放回小图标旁边
+const head = $("panel-head");
+draggable(head, {
+  canStart: (e) => !e.target.closest("button"),
+  start: () => {
+    const r = panel.getBoundingClientRect();
+    return [r.left, r.top];
+  },
+  move: (x, y) => {
+    state.panel = { x, y };
+    place();
+  },
+  end: (moved) => {
+    if (!moved) return;
+    // 存实际显示的位置（拖出屏幕外时已经夹回来了），下次打开就在这儿
+    state.panel = { x: parseFloat(panel.style.left), y: parseFloat(panel.style.top) };
+    save();
+  },
 });
-
-fab.addEventListener("pointerup", () => {
-  if (!drag) return;
-  const moved = drag.moved;
-  drag = null;
-  fab.classList.remove("dragging");
-  if (!moved) {
-    state.open = !state.open;
-    panel.hidden = !state.open;
-    fab.classList.toggle("open", state.open);
-    renderPanel(true);
-  }
+head.addEventListener("dblclick", (e) => {
+  if (e.target.closest("button") || !state.panel) return;
+  state.panel = null;
   place();
   save();
-});
-
-fab.addEventListener("pointercancel", () => {
-  drag = null;
-  fab.classList.remove("dragging");
 });
 
 for (const b of document.querySelectorAll("#tabs button")) {
@@ -195,17 +239,20 @@ function renderPanel(force = false) {
   $("tabs").hidden = false;
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
-  const counts = { antiques: h.antiques.length, items: h.items.length, parts: h.intermediates.length, offer: data.shared.offer.length };
+  const counts = { antiques: h.antiques.length, items: h.items.length, offer: data.shared.offer.length };
   for (const b of document.querySelectorAll("#tabs button")) {
     b.classList.toggle("active", b.dataset.tab === state.tab);
     b.dataset.count = counts[b.dataset.tab] ?? "";
   }
 
   const targets = [...h.antiques, ...h.items];
-  if (state.tab === "antiques") body.replaceChildren(...shop(h.antiques, { targets }));
-  else if (state.tab === "items") body.replaceChildren(...shop(h.items, { targets }));
-  else if (state.tab === "parts") body.replaceChildren(...shop(byCost(h.intermediates), { targets }));
-  else body.replaceChildren(...offerNote(), ...shop(data.shared.offer, { targets, upgrades: h.offerUpgrades || {} }));
+  if (state.tab === "antiques") body.replaceChildren(...shop([{ ids: h.antiques }], { targets }));
+  else if (state.tab === "items") {
+    const parts = h.intermediates.length
+      ? [{ ids: byCost(h.intermediates), title: `中间件 ${h.intermediates.length}　合成上面这些要经过的，按价格排`, dense: true }]
+      : [];
+    body.replaceChildren(...shop([{ ids: h.items }, ...parts], { targets }));
+  } else body.replaceChildren(...offerNote(), ...shop([{ ids: data.shared.offer }], { targets, upgrades: h.offerUpgrades || {} }));
 }
 
 /** 中间件是推算出来的，游戏文件里没有顺序：按价格从低到高，和商店一样 */
@@ -213,38 +260,44 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(a).cost || 0) - (item(b).c
 
 const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "miss");
 
-/** 商店式的一页：图标格子 + 选中那件的合成树。格子顺序固定，买了东西位置也不跳。
- *  targets：本英雄的古董 + 装备，详情里列"能合成"用；upgrades：特惠页里本英雄会升级的那几件 */
-function shop(ids, { targets = [], upgrades = null } = {}) {
+/** 商店式的一页：一组或几组图标格子 + 选中那件的合成树（几组共用一个选中、一棵树）。格子顺序固定，买了东西位置也不跳。
+ *  groups：[{ ids, title?, dense? }]，dense 的格子小一号（装备页下面的中间件）；
+ *  targets：本英雄的古董 + 装备，详情里列"能合成"用；upgrades：限时特惠页里本英雄会换成专属版本的那几件 */
+function shop(groups, { targets = [], upgrades = null } = {}) {
+  const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel[state.tab];
   if (!trees.has(sel)) {
-    // 没选过：选已有配件最多的那件，一件都没有就选第一件
-    sel = ids.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), ids[0]);
+    // 没选过：在第一组里选已有配件最多的那件，一件都没有就选第一件
+    const first = groups[0].ids;
+    sel = first.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), first[0]);
   }
-  const grid = el(
-    "div",
-    { class: "grid" },
-    ids.map((id) => {
-      const done = owned.has(id);
-      const t = trees.get(id);
-      return el(
-        "button",
-        {
-          type: "button",
-          class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}${upgrades?.[id] ? " up" : ""}`,
-          title: upgrades?.[id] ? `${name(id)}（本英雄会换成${name(upgrades[id])}）` : name(id),
-          onclick: () => {
-            state.sel[state.tab] = id;
-            save();
-            renderPanel(true);
-          },
+  const cell = (id) => {
+    const done = owned.has(id);
+    const t = trees.get(id);
+    return el(
+      "button",
+      {
+        type: "button",
+        class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}${upgrades?.[id] ? " up" : ""}`,
+        title: upgrades?.[id] ? `${name(id)}（本英雄会换成${name(upgrades[id])}）` : name(id),
+        onclick: () => {
+          state.sel[state.tab] = id;
+          save();
+          renderPanel(true);
+          // 点的是下面的中间件时，树可能在可视范围下面：滚到能看见
+          $("panel-body").querySelector(".detail")?.scrollIntoView({ block: "nearest" });
         },
-        icon(id, "ic-cell"),
-      );
-    }),
-  );
-  return [grid, sel ? detail(sel, trees.get(sel), { targets, upgrade: upgrades?.[sel] }) : null];
+      },
+      icon(id, "ic-cell"),
+    );
+  };
+  const blocks = groups.flatMap((g) => [
+    g.title ? el("div", { class: "section-title sub", text: g.title }) : null,
+    el("div", { class: g.dense ? "grid dense" : "grid" }, g.ids.map(cell)),
+  ]);
+  // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
+  return [...blocks, sel ? detail(sel, trees.get(sel), { targets, upgrade: upgrades?.[sel] }) : null].filter(Boolean);
 }
 
 /** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆。
