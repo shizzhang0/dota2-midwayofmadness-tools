@@ -40,12 +40,13 @@ export function ownedItems(gsiItems) {
 /** target 的合成路径，标出身上已有的部分。
  *
  *  从 target 往下拆：身上有这件就直接用掉、标成已有，不再往下拆；没有就按它的配方继续拆，
- *  几条配方取已有部分最值钱的那条，别的配方里不一样的配件记在 alts（"可换 X / Y"）。
+ *  几条配方取已有部分最值钱的那条当 children；每条配方各自拆出来的结果都留在 routes 里（画"或"用）。
  *  同一件东西只能用一次：配方要两件同样的配件、身上只有一件时，只标一件。
  *  不同目标之间互不影响（两件古董都要同一件配件时，两边都标已有）。
  *
  *  → 节点 { id, owned, value: 这棵子树里已有部分的金币,
- *          children?: [子节点], scroll?: 卷轴金币, alts?: [可替换的配件] }
+ *          children?: [子节点], scroll?: 卷轴金币,
+ *          routes?: [{ ids, children, value, best }]：每条配方，best 是 children 用的那条 }
  *    身上有的、或者是基础物品（没有配方）的节点没有 children */
 export function buildTree(target, items, owned) {
   return node(target, new Map(owned), items, 0, true);
@@ -59,13 +60,14 @@ function node(id, pool, items, depth, top = false) {
   const it = items[id];
   if (!it?.recipe || depth > 10) return { id, owned: false, value: 0 };
   let best = null;
-  for (const route of it.recipe) {
+  const tried = it.recipe.map((ids) => {
     const trial = new Map(pool);
-    const children = route.map((c) => node(c, trial, items, depth + 1));
-    const value = children.reduce((s, c) => s + c.value, 0);
-    if (!best || value > best.value) best = { route, children, value, trial };
-  }
+    const children = ids.map((c) => node(c, trial, items, depth + 1));
+    const r = { ids, children, value: children.reduce((s, c) => s + c.value, 0), trial };
+    if (!best || r.value > best.value) best = r;
+    return r;
+  });
   for (const [k, v] of best.trial) pool.set(k, v);
-  const alts = [...new Set(it.recipe.flat().filter((c) => !best.route.includes(c)))];
-  return { id, owned: false, value: best.value, children: best.children, scroll: it.scroll || 0, alts };
+  const routes = tried.map(({ ids, children, value }, i) => ({ ids, children, value, best: tried[i] === best }));
+  return { id, owned: false, value: best.value, children: best.children, scroll: it.scroll || 0, routes };
 }

@@ -229,6 +229,8 @@ def export_icons(game, items_out, heroes, defs, img_dir):
     目录里这次没写到的旧图删掉，目录和 JSON 保持一致"""
     jobs = [(it, icon_path(it, defs), img_dir / "items" / f"{it}.png", e) for it, e in items_out.items()]
     jobs += [(h, f"panorama/images/heroes/{h}_png.vtex_c", img_dir / "heroes" / f"{h}.png", e) for h, e in heroes.items()]
+    # 合成树里卷轴单独画一格，用商店里配方卷轴的图
+    jobs.append(("recipe", "panorama/images/items/recipe_png.vtex_c", img_dir / "recipe.png", {}))
     written, missing = set(), []
     for key, src, dst, entry in jobs:
         if src in game.vpk:
