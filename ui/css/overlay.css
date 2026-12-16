@@ -217,37 +217,52 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .add-plan:disabled { border-color: rgba(255, 255, 255, 0.15); background: none; color: #7d7390; cursor: default; }
 .detail:has(> .add-plan) .crumbs { padding: 0 84px; }
 
-/* ---- 配装卡片：每件一块，下面一件配件一个小块；已有的绿色打勾，还要买的写单价，卷轴每件合成一块 ---- */
+/* ---- 配装卡片：每件一块，下面一件配件一个小块：只画图标、下面写单价（最多 9 块，一行放得下）；
+   已有的绿框打勾写"已有"（和格子一样），卷轴每件合成一块 ---- */
 .plan-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .plan-title { color: #f6c448; font-size: 12px; font-weight: 600; }
 .plan-n { flex: 1; color: #9a90aa; font-size: 11px; }
 .plan-clear, .pb-x { padding: 0 2px; border: 0; background: none; color: #9a90aa; font: inherit; cursor: pointer; }
 .plan-clear { font-size: 11px; }
 .plan-clear:hover, .pb-x:hover { color: #f6c448; }
-.pb { padding: 6px 0 7px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.pb { padding: 5px 0 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .pb-head { display: flex; align-items: center; gap: 6px; }
 .ic-pb { width: 30px; height: 22px; }
 .pb-name { flex: 1; overflow: hidden; color: #f3ecd9; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .pb-done { color: var(--own); font-size: 12px; }
 .pb-x { font-size: 15px; line-height: 1; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .chip {
-  display: inline-flex;
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px 2px 2px;
+  box-sizing: border-box;
+  width: 34px;
+  padding: 1px 1px 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 5px;
+  border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
-  color: #e9e4f0;
-  font-size: 12px;
-  white-space: nowrap;
 }
-.ic-chip { width: 26px; height: 19px; }
-.chip .cp { color: #b59a52; font-size: 11px; font-variant-numeric: tabular-nums; }
-.chip.own { border-color: rgba(95, 211, 138, 0.55); background: rgba(95, 211, 138, 0.1); color: #8fdcaa; }
-.chip.own .ok { color: var(--own); font-size: 11px; font-weight: 700; }
-.chip.scroll { color: #c9b77a; }
+.ic-chip { width: 30px; height: 22px; }
+.chip .cp { color: #b59a52; font-size: 10px; line-height: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip.own { border-color: rgba(95, 211, 138, 0.55); background: rgba(95, 211, 138, 0.1); }
+.chip.own .cp { color: var(--own); }
+.chip.own::after {
+  content: "✓";
+  position: absolute;
+  top: 14px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--own);
+  color: #10261a;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+}
 
 /* 只能从限时特惠换出来的那几件：图片右上角的折扣角标（ui/img/offer.svg，导出脚本从活动图标生成） */
 .offer-badge { position: absolute; top: -8px; right: -9px; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); cursor: help; }

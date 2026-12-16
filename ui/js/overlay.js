@@ -551,8 +551,9 @@ function planRows(plan) {
   });
 }
 
-/** 配装卡片的内容：标题行，每件一块：图标、名字、拿掉；下面一件配件一个小块，已有的在前打勾，
- *  还要买的写单价，同样的几件挨着；最后一块卷轴（这件所有卷轴加起来）。整件已经有了就只写"已合成" */
+/** 配装卡片的内容：标题行，每件一块：图标、名字、拿掉；下面一件配件一个小块，只画图标，下面写单价
+ *  （名字鼠标移上去看），已有的在前、绿框打勾写"已有"，同样的几件挨着；最后一块卷轴（这件所有卷轴加起来）。
+ *  拆到底最多 9 块（亲王短刀），一件一行放得下。整件已经有了就只写"已合成" */
 function planCard(hero, plan) {
   if (!plan.length) return [];
   const same = (ids) => [...new Set(ids)].flatMap((id) => ids.filter((x) => x === id));
@@ -562,8 +563,7 @@ function planCard(hero, plan) {
       "span",
       { class: `chip${own ? " own" : ""}`, title: own ? `${it.name}：身上有了` : it.cost ? `${it.name} · ${it.cost} 金` : it.name },
       icon(id, "ic-chip"),
-      el("span", { text: it.name }),
-      own ? el("span", { class: "ok", text: "✓" }) : it.cost ? el("span", { class: "cp", text: String(it.cost) }) : null,
+      el("span", { class: "cp", text: own ? "已有" : it.cost ? String(it.cost) : "" }),
     );
   };
   const blocks = planRows(plan).map((r) =>
@@ -590,7 +590,6 @@ function planCard(hero, plan) {
                   "span",
                   { class: "chip scroll", title: `卷轴一共 ${r.scroll} 金（这件和它的中间件合成时另付）` },
                   el("img", { class: "ic-chip", src: "img/recipe.png", alt: "" }),
-                  el("span", { text: "卷轴" }),
                   el("span", { class: "cp", text: String(r.scroll) }),
                 )
               : null,
