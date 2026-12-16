@@ -35,21 +35,28 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .fab.open img { filter: drop-shadow(0 0 2px #f6c448) drop-shadow(0 0 5px rgba(246, 196, 72, 0.7)); }
 .fab.dragging { cursor: grabbing; opacity: 0.85; }
 
-/* ---- 面板：左右两栏，图标格子 + 配方（配方在朝屏幕中间那侧） ---- */
+/* ---- 面板：图标格子一块，配方单独一张卡片挂在旁边（朝屏幕中间那侧），卡片只有内容那么高 ---- */
 .panel {
   --own: #5fd38a;
   --line: rgba(255, 255, 255, 0.38);
   position: absolute;
   display: flex;
-  flex-direction: column;
-  min-width: 470px;
-  max-height: 80vh;
+  align-items: flex-start;
+  gap: 6px;
+}
+.panel[hidden], .panel-side[hidden] { display: none; }
+.panel.detail-left { flex-direction: row-reverse; }
+.panel-main, .panel-side {
   border-radius: 10px;
   background: rgba(21, 17, 28, 0.92);
   border: 1px solid rgba(246, 196, 72, 0.3);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
-.panel[hidden] { display: none; }
+.panel-main { display: flex; flex-direction: column; width: 470px; max-height: 80vh; }
+/* 一行最多 5 格（狂战斧：坚韧球、阔剑、阔剑、压制之刃、卷轴） */
+.panel-side { width: 340px; max-height: 80vh; overflow: auto; padding: 4px 6px 8px; }
+.panel-side::-webkit-scrollbar { width: 6px; }
+.panel-side::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
 
 .panel-head {
   display: flex;
@@ -72,11 +79,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 
 .empty { margin: 4px 0; color: #9a90aa; }
 
-.shop { display: flex; align-items: flex-start; gap: 10px; }
-.panel.detail-left .shop { flex-direction: row-reverse; }
-.shop-grid { flex: none; width: 450px; }
-/* 格子往下滚时配方停在顶上 */
-.shop-detail { flex: none; position: sticky; top: 0; width: 290px; }
 .section-title { margin: 0 0 6px; color: #9a90aa; font-size: 11px; }
 .section-title.sub { margin-top: 10px; }
 
@@ -128,7 +130,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 }
 
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
-.detail { padding: 10px 6px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.detail { padding: 6px 0 0; }
 .tree { display: flex; justify-content: center; }
 .troot { display: flex; flex-direction: column; align-items: center; }
 
@@ -155,8 +157,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .tbox.own .tic { border-color: var(--own); }
 .tbox.own .tn, .tbox.root.own .tn { color: var(--own); font-weight: 600; }
 .tbox.part .tic { border: 1px dashed rgba(95, 211, 138, 0.7); }
-.tbox.miss .tic img { opacity: 0.45; filter: grayscale(0.6); }
-.tbox.miss .tn { color: #9a90aa; }
+/* 没有的配件不调暗，和游戏商店一样亮；有没有只看绿框打勾、虚线框 */
 
 /* 连线：父节点往下一竖，兄弟之间一横，再各自往下一竖 */
 .kids { position: relative; display: flex; justify-content: center; padding-top: 8px; }
@@ -172,23 +173,10 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tbox.open .tic { transition: border-color 120ms, box-shadow 120ms; }
 .tbox.open:hover .tic { border-color: #f6c448; border-style: solid; box-shadow: 0 0 6px rgba(246, 196, 72, 0.55); }
-.tbox.open:hover .tic img { opacity: 1; filter: none; }
 .tbox.open:hover .tn { color: #f6c448; }
-.cnt {
-  position: absolute;
-  left: -3px;
-  bottom: -3px;
-  padding: 0 3px;
-  border-radius: 6px;
-  background: rgba(21, 17, 28, 0.92);
-  color: #e9e4f0;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 13px;
-}
 .tbox.scroll .tn { color: #c9b77a; }
 
-/* 几种配法任选一种。放不下时框里换行（三叉戟有 4 种），别的配件和卷轴不缩 */
+/* 几种配法任选一种。一行放得下就一行，放不下（.stack）就一种一行、"或"夹在中间；别的配件和卷轴不缩 */
 .tnode:has(> .choice) { min-width: 0; }
 .choice {
   display: flex;
@@ -204,6 +192,9 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .opt.pick { background: rgba(95, 211, 138, 0.08); box-shadow: inset 0 0 0 1px rgba(95, 211, 138, 0.4); }
 .alt { display: flex; }
 .or { align-self: center; padding: 0 3px 14px; color: #8d8399; font-size: 11px; }
+.choice.stack { flex-direction: column; flex-wrap: nowrap; align-items: center; }
+.choice.stack .alt { flex-direction: column; align-items: center; }
+.choice.stack .or { padding: 0 0 1px; line-height: 13px; }
 
 /* 只能从限时特惠换出来的那几件：图片右上角的折扣角标（ui/img/offer.svg，导出脚本从活动图标生成） */
 .offer-badge { position: absolute; top: -8px; right: -9px; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); cursor: help; }
