@@ -6,7 +6,8 @@
  *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
  *  小图标和面板的位置、展开状态、分页、每页选中哪件都记在 localStorage。
  *  面板像商店：上面是图标格子，下面是选中那件的合成树，身上（含背包、储藏处）已有的标绿。
- *  三页：本英雄的古董池、装备池（下面接着列配方中间件，按配方推算），以及商店"限时特惠"格子可能刷出的物品。
+ *  两页：本英雄的古董池、装备池（下面接着列配方中间件，按配方推算）。
+ *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, itemIcon, heroIcon } from "./pooldata.js";
@@ -16,7 +17,7 @@ reportErrors();
 const STORE_KEY = "overlay.v1";
 const GAP = 8; // 面板和小图标之间
 const DRAG_PX = 4; // 按下后挪动超过这么多才算拖，不然算点
-const TABS = ["antiques", "items", "offer"];
+const TABS = ["antiques", "items"];
 
 let front = true;
 let lastAt = 0;
@@ -34,10 +35,11 @@ const state = {
   // （以前面板能单独拖走，存在 saved.panel 里，现在不用了，下次保存就没了）
   side: saved.side === "left" || saved.side === "right" ? saved.side : null,
   open: saved.open === true,
-  // 中间件原来单独一页（"parts"），现在并进了装备页
+  // 中间件原来单独一页（"parts"），现在并进了装备页；限时特惠页（"offer"）去掉了，回到古董页
   tab: saved.tab === "parts" ? "items" : TABS.includes(saved.tab) ? saved.tab : "antiques",
   sel: saved.sel && typeof saved.sel === "object" ? saved.sel : {}, // 分页 → 选中的物品
 };
+delete state.sel.offer;
 
 const $ = (id) => document.getElementById(id);
 const fab = $("fab");
@@ -240,7 +242,7 @@ function renderPanel(force = false) {
   $("tabs").hidden = false;
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
-  const counts = { antiques: h.antiques.length, items: h.items.length, offer: data.shared.offer.length };
+  const counts = { antiques: h.antiques.length, items: h.items.length };
   for (const b of document.querySelectorAll("#tabs button")) {
     b.classList.toggle("active", b.dataset.tab === state.tab);
     b.dataset.count = counts[b.dataset.tab] ?? "";
@@ -248,12 +250,12 @@ function renderPanel(force = false) {
 
   const targets = [...h.antiques, ...h.items];
   if (state.tab === "antiques") body.replaceChildren(...shop([{ ids: h.antiques }], { targets }));
-  else if (state.tab === "items") {
+  else {
     const parts = h.intermediates.length
       ? [{ ids: byCost(h.intermediates), title: `中间件 ${h.intermediates.length}　合成上面这些要经过的，按价格排`, dense: true }]
       : [];
     body.replaceChildren(...shop([{ ids: h.items }, ...parts], { targets }));
-  } else body.replaceChildren(...offerNote(), ...shop([{ ids: data.shared.offer }], { targets, upgrades: h.offerUpgrades || {} }));
+  }
 }
 
 /** 中间件是推算出来的，游戏文件里没有顺序：按价格从低到高，和商店一样 */
@@ -263,8 +265,8 @@ const mark = (n) => (n.owned ? "own" : n.value > 0 ? "part" : "miss");
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的合成树（几组共用一个选中、一棵树）。格子顺序固定，买了东西位置也不跳。
  *  groups：[{ ids, title?, dense? }]，dense 的格子小一号（装备页下面的中间件）；
- *  targets：本英雄的古董 + 装备，详情里列"能合成"用；upgrades：限时特惠页里本英雄会换成专属版本的那几件 */
-function shop(groups, { targets = [], upgrades = null } = {}) {
+ *  targets：本英雄的古董 + 装备，详情里列"能合成"用 */
+function shop(groups, { targets = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel[state.tab];
@@ -280,8 +282,8 @@ function shop(groups, { targets = [], upgrades = null } = {}) {
       "button",
       {
         type: "button",
-        class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}${upgrades?.[id] ? " up" : ""}`,
-        title: upgrades?.[id] ? `${name(id)}（本英雄会换成${name(upgrades[id])}）` : name(id),
+        class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}`,
+        title: name(id),
         onclick: () => {
           state.sel[state.tab] = id;
           save();
@@ -298,12 +300,12 @@ function shop(groups, { targets = [], upgrades = null } = {}) {
     el("div", { class: g.dense ? "grid dense" : "grid" }, g.ids.map(cell)),
   ]);
   // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
-  return [...blocks, sel ? detail(sel, trees.get(sel), { targets, upgrade: upgrades?.[sel] }) : null].filter(Boolean);
+  return [...blocks, sel ? detail(sel, trees.get(sel), { targets }) : null].filter(Boolean);
 }
 
 /** 选中那件：合成树，成品在上，配件往下分叉；身上有的打勾、不再往下拆。
- *  下面再列它能合成本英雄的哪些古董、装备；限时特惠页还写本英雄会换成什么 */
-function detail(id, tree, { targets = [], upgrade = null } = {}) {
+ *  下面再列它能合成本英雄的哪些古董、装备 */
+function detail(id, tree, { targets = [] } = {}) {
   const done = owned.has(id);
   const alts = [];
   const node = (n, root = false) => {
@@ -325,9 +327,6 @@ function detail(id, tree, { targets = [], upgrade = null } = {}) {
   return el(
     "div",
     { class: "detail" },
-    upgrade
-      ? el("div", { class: "note up-note" }, "本英雄会换成", icon(upgrade, "ic-sm"), el("b", { text: name(upgrade) }))
-      : null,
     el("div", { class: "tree" }, el("div", { class: "troot" }, node(tree, true))),
     uses.length
       ? el(
@@ -352,11 +351,6 @@ function contains(target, part, depth = 0) {
   const r = data.items[target]?.recipe;
   if (!r || depth > 10) return false;
   return r.some((route) => route.some((c) => c === part || contains(c, part, depth + 1)));
-}
-
-/** 限时特惠：商店每次只有一个格子、刷什么和多少钱都不一定，所以只列可能刷出的物品，不写价格 */
-function offerNote() {
-  return [el("div", { class: "section-title", text: "商店的限时特惠格子可能刷出这些（每次不一定）。标 ↑ 的本英雄会换成专属版本" })];
 }
 
 // ---------------------------------------------------------------- 数据
