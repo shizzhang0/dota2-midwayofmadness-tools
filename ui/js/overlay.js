@@ -240,7 +240,7 @@ function renderPanel(force = false) {
     if (!h.antiques.includes(to) && !h.items.includes(to)) (via[to] ||= []).push(name(from));
   }
   const offerOnly = Object.keys(via);
-  const notes = Object.fromEntries(offerOnly.map((id) => [id, `只会从限时特惠格子刷出（${via[id].join(" / ")}换成的）`]));
+  const notes = Object.fromEntries(offerOnly.map((id) => [id, `只会从限时特惠刷出：抽到${via[id].join(" / ")}时换成这件`]));
   // 中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排
   const extra = [...offerOnly, ...h.intermediates];
   const groups = [
@@ -344,6 +344,8 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     el("span", { class: "tic" }, icon(cur.id, "ic-root")),
     el("span", { class: "tn", text: it.name }),
     done || !it.cost ? null : el("span", { class: "tc", text: String(it.cost) }),
+    // 只能从限时特惠换出来的：价格下面一个小标签，鼠标移上去看是哪件换的
+    note && trail.length === 1 ? el("span", { class: "src-tag", text: "限时特惠", title: note }) : null,
   );
 
   // 一格：同样的配件并在一起（配方要两件护腕就是一格 ×2）
@@ -411,7 +413,6 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     "div",
     { class: "detail" },
     crumbs,
-    note && trail.length === 1 ? el("div", { class: "src-note", text: note }) : null,
     el(
       "div",
       { class: "tree" },
