@@ -24,7 +24,7 @@ VPK 和 KV1 文本的读法在同目录的 `vpk.py`、`kv1.py`。
 
 ## 图标
 
-同一个脚本顺带把图标解成 PNG 放进 `ui/img/`，JSON 里有图标的物品、英雄标 `"icon": true`：
+同一个脚本顺带把图标解成 PNG（特惠角标是 SVG）放进 `ui/img/`，JSON 里有图标的物品、英雄标 `"icon": true`：
 
 | 图标 | 来源 | 存成 |
 | --- | --- | --- |
@@ -32,6 +32,7 @@ VPK 和 KV1 文本的读法在同目录的 `vpk.py`、`kv1.py`。
 | 纪念品 | 同上，活动物品在 `items/dark_carnival_game_mode/` 下，128×128，缩成 64×64；有几个借用技能图标（`file://{images}/spellicons/…`） | `ui/img/items/<纪念品名>.png` |
 | 英雄头像 | VPK `panorama/images/heroes/<英雄>_png.vtex_c`，128×72 | `ui/img/heroes/<英雄>.png` |
 | 配方卷轴 | VPK `panorama/images/items/recipe_png.vtex_c`，88×64 | `ui/img/recipe.png` |
+| 限时特惠角标 | VPK `panorama/images/events/dark_carnival/pve/icons/upgrade_icons/extra_limited_offer.vsvg_c`（里面是 SVG 原文），取星形外框，中间的 + 换成 %，填红色 | `ui/img/offer.svg` |
 
 `.vtex_c` 大多是 DXT5，而且编译时做了 YCoCg 转换（R/G 存色度、B 存缩放、A 存亮度），解完要转回 RGB，
 不然颜色发绿发白。解法在 `tools/gamedata/vtex.py`。目录里这次没导出到的旧图会被删掉。
@@ -85,7 +86,7 @@ VPK 和 KV1 文本的读法在同目录的 `vpk.py`、`kv1.py`。
   古董组 = 本英雄的 `m_Antiques` + 是古董的那些"额外的"，装备组 = `m_Items` + 其余"额外的"。额外的有两种：
   - 中间件（推算，见上），比如臂甲、仙灵饰品、基恩镜片、加速护符是古董；
   - 只能从限时特惠格子换出来的：`offerUpgrades` 换成的东西不在本英雄池子里时（原力鞋：斧王等 11 个英雄；望远镜：13 个；
-    盛势闪光：朗戈；秘奥闪光：电炎绝手、剧毒术士），点开时名称右边一个"限时特惠"小标签，鼠标移上去写是哪件换的（"抽到原力法杖时换成这件"）。
+    盛势闪光：朗戈；秘奥闪光：电炎绝手、剧毒术士），点开时图片右上角挂一个折扣角标（红底星形写 %），鼠标移上去写是哪件换的（"抽到原力法杖时换成这件"）。
   是不是古董看物品定义里的 `IsAntique`（导出成 `antique: true`）。
 - **配方**：和游戏商店一样只画一层：直接配件，同样的几件并成一格写 ×2，要卷轴的再加一格卷轴（图标是 VPK 里的 `recipe_png`）。
   还能再拆的配件平时不标，鼠标移上去发亮，点一下钻进去，上面的路径点回去；换选中的那件就回到第一层，身上物品变了停在原来那层。

@@ -341,14 +341,14 @@ function detail(id, tree, { targets = [], note = null } = {}) {
   const top = el(
     "div",
     { class: `tbox root${done ? " own" : ""}`, title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
     el(
       "span",
-      { class: "tn" },
-      it.name,
-      // 只能从限时特惠换出来的：名称右边一个小标签，鼠标移上去看是哪件换的
-      note && trail.length === 1 ? el("span", { class: "src-tag", text: "限时特惠", title: note }) : null,
+      { class: "tic" },
+      icon(cur.id, "ic-root"),
+      // 只能从限时特惠换出来的：图片右上角挂一个折扣角标，鼠标移上去看是哪件换的
+      note && trail.length === 1 ? el("img", { class: "offer-badge", src: "img/offer.svg", alt: "限时特惠", title: note }) : null,
     ),
+    el("span", { class: "tn", text: it.name }),
     done || !it.cost ? null : el("span", { class: "tc", text: String(it.cost) }),
   );
 
