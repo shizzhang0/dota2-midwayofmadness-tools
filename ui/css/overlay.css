@@ -65,20 +65,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .portrait { width: 46px; height: 26px; border-radius: 4px; object-fit: cover; }
 .hero-name { font-size: 15px; font-weight: 600; color: #f6c448; }
 
-.tabs { display: flex; gap: 2px; margin-left: auto; align-self: flex-end; }
-.tabs[hidden] { display: none; }
-.tabs button {
-  padding: 4px 9px 7px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: #9a90aa;
-  font: inherit;
-  cursor: pointer;
-}
-.tabs button[data-count]:not([data-count=""])::after { content: " " attr(data-count); font-size: 11px; opacity: 0.7; }
-.tabs button:hover { color: #e9e4f0; }
-.tabs button.active { color: #f6c448; border-bottom-color: #f6c448; }
 
 .panel-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 10px; }
 .panel-body::-webkit-scrollbar { width: 6px; height: 6px; }
