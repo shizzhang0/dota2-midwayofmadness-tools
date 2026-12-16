@@ -44,19 +44,23 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
   align-items: flex-start;
   gap: 6px;
 }
-.panel[hidden], .panel-side[hidden] { display: none; }
+.panel[hidden], .panel-col[hidden], .panel-side[hidden], .panel-plan[hidden] { display: none; }
 .panel.detail-left { flex-direction: row-reverse; }
-.panel-main, .panel-side {
+.panel-main, .panel-side, .panel-plan {
   border-radius: 10px;
   background: rgba(21, 17, 28, 0.92);
   border: 1px solid rgba(246, 196, 72, 0.3);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 .panel-main { display: flex; flex-direction: column; width: 470px; max-height: 80vh; }
-/* 一行最多 5 格（狂战斧：坚韧球、阔剑、阔剑、压制之刃、卷轴） */
-.panel-side { width: 340px; max-height: 80vh; overflow: auto; padding: 4px 6px 8px; }
-.panel-side::-webkit-scrollbar { width: 6px; }
-.panel-side::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
+/* 配方卡片、配装卡片上下叠在一列，各自只有内容那么高；太高时配装卡片自己滚，配方不动。
+   配方里一行最多 5 格（狂战斧：坚韧球、阔剑、阔剑、压制之刃、卷轴），内容宽 340 */
+.panel-col { display: flex; flex-direction: column; gap: 6px; width: 354px; max-height: 80vh; }
+.panel-side, .panel-plan { box-sizing: border-box; width: 100%; overflow: auto; }
+.panel-side { position: relative; flex: none; max-height: 80vh; padding: 4px 6px 8px; }
+.panel-plan { min-height: 0; padding: 6px 8px 2px; }
+.panel-side::-webkit-scrollbar, .panel-plan::-webkit-scrollbar { width: 6px; }
+.panel-side::-webkit-scrollbar-thumb, .panel-plan::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
 
 .panel-head {
   display: flex;
@@ -83,7 +87,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .section-title.sub { margin-top: 10px; }
 
 /* 物品图原图 88×64，纪念品 64×64（.sq） */
-.ic-cell, .ic-root, .ic-node, .ic-sm { display: block; flex: none; border-radius: 3px; object-fit: cover; }
+.ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb { display: block; flex: none; border-radius: 3px; object-fit: cover; }
 .noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
 
 /* ---- 图标格子：已合成的绿框打勾，有一部分配件的角上绿点，选中的金框 ---- */
@@ -102,7 +106,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .cell.sel { border-color: #f6c448; box-shadow: 0 0 0 1px #f6c448; }
 .cell.own { border-color: var(--own); }
 .cell.own.sel { box-shadow: 0 0 0 1px #f6c448; border-color: #f6c448; }
-.cell.own::after, .tbox.own .tic::after {
+.cell.own::after {
   content: "✓";
   position: absolute;
   right: -4px;
@@ -117,7 +121,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
   line-height: 13px;
   text-align: center;
 }
-.cell.part::after, .tbox.part .tic::after {
+.cell.part::after {
   content: "";
   position: absolute;
   top: -3px;
@@ -154,9 +158,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .tbox.root { width: 110px; }
 .tbox.root .tn { font-size: 13px; font-weight: 600; color: #f3ecd9; }
 .tbox.root .tc { color: #f6c448; font-size: 12px; }
-.tbox.own .tic { border-color: var(--own); }
-.tbox.own .tn, .tbox.root.own .tn { color: var(--own); font-weight: 600; }
-/* 没有的配件不调暗，和游戏商店一样亮；有没有只看绿框打勾、角上绿点（.tbox.part 的绿点和格子共用） */
+/* 配方只画怎么配，不标有没有（看配装卡片） */
 
 /* 连线：父节点往下一竖，兄弟之间一横，再各自往下一竖 */
 .kids { position: relative; display: flex; justify-content: center; padding-top: 8px; }
@@ -188,12 +190,64 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
   border-radius: 6px;
 }
 .opt { display: flex; gap: 2px; padding: 3px 1px 2px; border-radius: 5px; }
-.opt.pick { background: rgba(95, 211, 138, 0.08); box-shadow: inset 0 0 0 1px rgba(95, 211, 138, 0.4); }
 .alt { display: flex; }
 .or { align-self: center; padding: 0 3px 14px; color: #8d8399; font-size: 11px; }
 .choice.stack { flex-direction: column; flex-wrap: nowrap; align-items: center; }
 .choice.stack .alt { flex-direction: column; align-items: center; }
 .choice.stack .or { padding: 0 0 1px; line-height: 13px; }
+
+/* 配方卡片右上角：放进配装 / 拿出来。路径（往下点过时）两边让出按钮的位置，保持居中 */
+.add-plan {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  padding: 2px 7px;
+  border: 1px solid rgba(246, 196, 72, 0.5);
+  border-radius: 5px;
+  background: rgba(246, 196, 72, 0.1);
+  color: #f6c448;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.add-plan:hover { background: rgba(246, 196, 72, 0.2); }
+.add-plan.in { border-color: rgba(95, 211, 138, 0.55); background: rgba(95, 211, 138, 0.1); color: var(--own); }
+.add-plan.in:hover { background: rgba(95, 211, 138, 0.18); }
+.add-plan:disabled { border-color: rgba(255, 255, 255, 0.15); background: none; color: #7d7390; cursor: default; }
+.detail:has(> .add-plan) .crumbs { padding: 0 84px; }
+
+/* ---- 配装卡片：每件一块，下面一件配件一个小块；已有的绿色打勾，还要买的写单价，卷轴每件合成一块 ---- */
+.plan-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
+.plan-title { color: #f6c448; font-size: 12px; font-weight: 600; }
+.plan-n { flex: 1; color: #9a90aa; font-size: 11px; }
+.plan-clear, .pb-x { padding: 0 2px; border: 0; background: none; color: #9a90aa; font: inherit; cursor: pointer; }
+.plan-clear { font-size: 11px; }
+.plan-clear:hover, .pb-x:hover { color: #f6c448; }
+.pb { padding: 6px 0 7px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.pb-head { display: flex; align-items: center; gap: 6px; }
+.ic-pb { width: 30px; height: 22px; }
+.pb-name { flex: 1; overflow: hidden; color: #f3ecd9; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.pb-done { color: var(--own); font-size: 12px; }
+.pb-x { font-size: 15px; line-height: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 2px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #e9e4f0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ic-chip { width: 26px; height: 19px; }
+.chip .cp { color: #b59a52; font-size: 11px; font-variant-numeric: tabular-nums; }
+.chip.own { border-color: rgba(95, 211, 138, 0.55); background: rgba(95, 211, 138, 0.1); color: #8fdcaa; }
+.chip.own .ok { color: var(--own); font-size: 11px; font-weight: 700; }
+.chip.scroll { color: #c9b77a; }
 
 /* 只能从限时特惠换出来的那几件：图片右上角的折扣角标（ui/img/offer.svg，导出脚本从活动图标生成） */
 .offer-badge { position: absolute; top: -8px; right: -9px; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); cursor: help; }
