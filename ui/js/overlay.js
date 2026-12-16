@@ -5,9 +5,9 @@
  *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板。
  *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
  *  小图标和面板的位置、展开状态、选中哪件都记在 localStorage。
- *  面板像商店，一页从上往下：本英雄的古董池、装备池的图标格子（各自按价格从低到高），
+ *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从低到高；
+ *  本英雄池子里的和合成它们要经过的中间件放在一起，中间件按游戏的 IsAntique 分进古董或装备。
  *  最下面是选中那件的配方，身上（含背包、储藏处）已有的标绿。
- *  中间件不单独列（里面也有古董，分不清），要看从配方里点进去。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -233,11 +233,15 @@ function renderPanel(force = false) {
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
+  // 中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排
+  const antiqueParts = h.intermediates.filter((id) => item(id).antique);
+  const itemParts = h.intermediates.filter((id) => !item(id).antique);
   const groups = [
-    { ids: byCost(h.antiques), title: "古董" },
-    { ids: byCost(h.items), title: "装备" },
+    { ids: byCost([...h.antiques, ...antiqueParts]), title: "古董" },
+    { ids: byCost([...h.items, ...itemParts]), title: "装备" },
   ].filter((g) => g.ids.length);
-  body.replaceChildren(...shop(groups, { targets: [...h.antiques, ...h.items] }));
+  const targets = [...h.antiques, ...h.items];
+  body.replaceChildren(...shop(groups, { targets }));
 }
 
 /** 按价格从低到高，和商店一样；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -246,14 +250,16 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(a).cost || 0) - (item(b).c
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
  *  groups：[{ ids, title? }]；
- *  targets：本英雄的古董 + 装备，详情里列"能合成"用 */
+ *  targets：本英雄池子里的古董 + 装备（不含中间件），详情里列"能合成"、没选过时挑默认选中都只看这些 */
 function shop(groups, { targets = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
   if (!trees.has(sel)) {
-    // 没选过（或换了英雄）：选已有配件最多的那件，一件都没有就选第一件
-    sel = ids.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), ids[0]);
+    // 没选过（或换了英雄）：在池子里的成品里选已有配件最多的那件，一件都没有就选第一件；不挑中间件
+    const main = ids.filter((id) => targets.includes(id)); // 按格子顺序，一件都没有时选的是格子里第一件成品
+    const pool = main.length ? main : ids;
+    sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
   }
   const cell = (id) => {
     const done = owned.has(id);
