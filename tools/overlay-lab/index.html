@@ -21,7 +21,6 @@
       <iframe id="ov" src="/ui/overlay.html?lab" title="覆盖层"></iframe>
       <div class="hits" id="hits" aria-hidden="true"></div>
     </div>
-    <p class="scale" id="scale"></p>
   </div>
 
   <!-- 右边：模拟 GSI 推来的东西 -->
@@ -54,6 +53,8 @@
     <section>
       <h2>画面</h2>
       <label class="field">分辨率 <select id="res"></select></label>
+      <label class="check"><input type="checkbox" id="actual"> 实际大小（1:1，画面可以滚动；不勾 = 缩小到放得下）</label>
+      <p class="hint scale" id="scale"></p>
       <label class="field">背景 <select id="bgsel"></select></label>
       <input type="file" id="bgfile" accept="image/*" hidden>
       <label class="check"><input type="checkbox" id="showhud"> 标出 Dota 界面的大致位置</label>
