@@ -322,7 +322,10 @@ function detail(id, tree, { targets = [], note = null } = {}) {
   // 顺着点过的路径往下找；找不到（比如换了配法）就停在找得到的那层
   const trail = [owned.has(id) ? plainTree(id) : tree];
   for (const pid of drill.path) {
-    const next = subNodes(trail.at(-1)).find((c) => c.id === pid && item(pid).recipe);
+    if (!item(pid).recipe) break;
+    // 同样的配件有几件（臂甲要两个护腕）时先进还没有的那件，看得到还差什么；都有了才进已有的
+    const same = subNodes(trail.at(-1)).filter((c) => c.id === pid);
+    const next = same.find((c) => !c.owned) || same[0];
     if (!next) break;
     trail.push(next.owned && !next.routes ? plainTree(pid) : next);
   }
