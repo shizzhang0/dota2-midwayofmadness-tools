@@ -310,21 +310,29 @@ function shop(groups, { main = [], notes = {} } = {}) {
  *    ├ 几种配法都要的配件（同样的几件并成一格，写 ×2）
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"；已有配件最多的那种排第一、标绿
  *    └ 卷轴（要的话）
- *  身上有的打勾、有一部分配件的虚线框；还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
+ *  身上有的打勾、有一部分配件的虚线框；还能再拆的配件点一下钻进去看它的配方（已经有的也能），上面的路径点回去。
+ *  正在看的这件（或它上面哪层）已经有了，照样画配方，配件只是不再标有没有。
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, tree, { targets = [], note = null } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
-  // 顺着点过的路径往下找；找不到（比如那件已经买到了、不用再拆）就停在找得到的那层
-  const trail = [tree];
+  // 已经有的也照样画配方，只是不再按身上有没有标绿、变灰（已经合成了，这里只是看它怎么配）：
+  // 换成一棵不看身上物品的树，标 owned
+  const plainTree = (pid) => ({ ...buildTree(pid, data.items, new Map()), owned: true });
+  // 顺着点过的路径往下找；找不到（比如换了配法）就停在找得到的那层
+  const trail = [owned.has(id) ? plainTree(id) : tree];
   for (const pid of drill.path) {
-    const next = subNodes(trail.at(-1)).find((c) => c.id === pid && c.children);
+    if (!item(pid).recipe) break;
+    // 同样的配件有几件（臂甲要两个护腕）时先进还没有的那件，看得到还差什么；都有了才进已有的
+    const same = subNodes(trail.at(-1)).filter((c) => c.id === pid);
+    const next = same.find((c) => !c.owned) || same[0];
     if (!next) break;
-    trail.push(next);
+    trail.push(next.owned && !next.routes ? plainTree(pid) : next);
   }
   drill.path = trail.slice(1).map((n) => n.id);
   const cur = trail.at(-1);
-  const done = trail.length === 1 && owned.has(id);
+  const done = cur.owned; // 正在看的这件身上已经有了：标绿打勾
+  const plain = trail.some((n) => n.owned); // 它或者它上面哪层已经有了：下面的配件不标有没有
   const go = (path) => {
     drill.path = path;
     renderPanel(true);
@@ -358,7 +366,7 @@ function detail(id, tree, { targets = [], note = null } = {}) {
       note && trail.length === 1 ? el("img", { class: "offer-badge", src: "img/offer.svg", alt: "限时特惠", title: note }) : null,
     ),
     el("span", { class: "tn", text: it.name }),
-    done || !it.cost ? null : el("span", { class: "tc", text: String(it.cost) }),
+    it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
   );
 
   // 一格：同样的配件并在一起（配方要两件护腕就是一格 ×2）
@@ -366,11 +374,11 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     const pid = nodes[0].id;
     const pit = item(pid);
     const have = nodes.filter((n) => n.owned).length;
-    const m = have === nodes.length ? "own" : have || nodes.some((n) => n.value > 0) ? "part" : "miss";
-    const open = nodes.some((n) => !n.owned && n.children);
+    const m = plain ? "plain" : have === nodes.length ? "own" : have || nodes.some((n) => n.value > 0) ? "part" : "miss";
+    const open = !!pit.recipe; // 还能再拆的都能点进去，已经有的也一样
     const tip = [
       pit.cost ? `${pit.name} · ${pit.cost} 金` : pit.name,
-      nodes.length > 1 ? `要 ${nodes.length} 件，已有 ${have} 件` : null,
+      nodes.length > 1 ? (plain ? `要 ${nodes.length} 件` : `要 ${nodes.length} 件，已有 ${have} 件`) : null,
       open ? "点一下看它的配方" : null,
     ];
     return el(
@@ -389,7 +397,7 @@ function detail(id, tree, { targets = [], note = null } = {}) {
   const parts = (nodes) => groupById(nodes).map(part);
 
   let kids = [];
-  if (!done && cur.routes) {
+  if (cur.routes) {
     const routes = [...cur.routes].sort((a, b) => b.best - a.best); // 用的那条排第一
     const common = commonIds(routes.map((r) => r.ids));
     kids = parts(splitOff(routes[0].children, common)[0]);
