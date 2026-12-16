@@ -248,7 +248,7 @@ function renderPanel(force = false) {
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((g) => g.ids.length);
   const main = [...h.antiques, ...h.items];
-  body.replaceChildren(...shop(groups, { targets: [...main, ...offerOnly], main, notes }));
+  body.replaceChildren(...shop(groups, { main, notes }));
 }
 
 /** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -257,9 +257,9 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).c
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
  *  groups：[{ ids, title? }]；
- *  targets：本英雄能拿到的成品（池子里的 + 特惠换出来的，不含中间件），详情里列"能合成"用；
- *  main：池子里的成品，没选过时只在这些里挑默认选中；notes：物品 → 点开时配方上面写的一行说明 */
-function shop(groups, { targets = [], main = targets, notes = {} } = {}) {
+ *  main：池子里的成品，没选过时只在这些里挑默认选中；notes：物品 → 点开时图片角上挂的特惠说明。
+ *  详情里列"能合成"看的是格子里的所有东西（含中间件），按格子顺序 */
+function shop(groups, { main = [], notes = {} } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
@@ -294,7 +294,7 @@ function shop(groups, { targets = [], main = targets, notes = {} } = {}) {
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
   // 结果直接给 replaceChildren，那边不认 null（会插进一段 "null" 文字），所以滤掉
-  return [...blocks, sel ? detail(sel, trees.get(sel), { targets, note: notes[sel] }) : null].filter(Boolean);
+  return [...blocks, sel ? detail(sel, trees.get(sel), { targets: ids, note: notes[sel] }) : null].filter(Boolean);
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -303,7 +303,8 @@ function shop(groups, { targets = [], main = targets, notes = {} } = {}) {
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"；已有配件最多的那种排第一、标绿
  *    └ 卷轴（要的话）
  *  身上有的打勾、有一部分配件的虚线框；还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  下面再列它能合成本英雄的哪些古董、装备 */
+ *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
+ *  各自按格子顺序（价格从高到低） */
 function detail(id, tree, { targets = [], note = null } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
   // 顺着点过的路径往下找；找不到（比如那件已经买到了、不用再拆）就停在找得到的那层
@@ -412,7 +413,9 @@ function detail(id, tree, { targets = [], note = null } = {}) {
     }
   }
 
-  const uses = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
+  const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
+  const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
+  const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
   return el(
     "div",
     { class: "detail" },
