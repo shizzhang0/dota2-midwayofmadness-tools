@@ -18,7 +18,9 @@
  *  它们拆出来的配件（原力鞋里的原力法杖、望远镜里的以太透镜）买不到，不放。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
-import { loadPools, isEventMap, ownedItems, buildTree, closureOf, intermediatesOf, itemIcon, heroIcon } from "./pooldata.js";
+import { loadPools, isEventMap, ownedItems, buildTree, heroGrid, heroIcon } from "./pooldata.js";
+import { el } from "./dom.js";
+import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
 
 reportErrors();
 
@@ -83,29 +85,12 @@ function save() {
   localStorage.setItem(STORE_KEY, JSON.stringify(state));
 }
 
-function el(tag, props = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null) continue;
-    if (k === "class") e.className = v;
-    else if (k === "text") e.textContent = v;
-    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v);
-  }
-  for (const c of children.flat(Infinity)) if (c != null && c !== false) e.append(c);
-  return e;
-}
-
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const item = (id) => data?.items[id] || { name: id };
 const name = (id) => item(id).name;
 
 /** 物品图标；没有图标时占一个同样大小的空位 */
-function icon(id, cls) {
-  const src = data && itemIcon(data, id);
-  if (id.startsWith("item_dark_carnival_relic_")) cls += " sq"; // 纪念品图是方的
-  return src ? el("img", { class: cls, src, alt: "" }) : el("span", { class: `${cls} noimg` });
-}
+const icon = (id, cls) => itemImg(data, id, cls);
 
 // ---------------------------------------------------------------- 显示、位置、鼠标区域
 
@@ -282,7 +267,7 @@ function renderPanel(force = false) {
   const key = `${hero}|${[...owned].map(([k, v]) => `${k}*${v}`).sort().join(",")}`;
   if (!force && key === shown) return;
   shown = key;
-  const g = h && grid(h);
+  const g = h && heroGrid(h, data);
   // 清单浮窗和面板分开：面板收起也画。清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
   const plan = g ? (state.plans[hero] || []).filter((id) => g.ids.includes(id)) : [];
   renderPlan(hero, plan);
@@ -304,43 +289,12 @@ function renderPanel(force = false) {
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = col.hidden = !card;
-  // "或"框：一行放得下就一行，放不下就一种配法一行，不要前两种一行、第三种掉到下一行
-  for (const c of side.querySelectorAll(".choice")) {
-    c.classList.remove("stack");
-    c.classList.toggle("stack", new Set([...c.children].map((x) => x.offsetTop)).size > 1);
-  }
+  // "或"框：一行放得下就一行，放不下就一种配法一行
+  fitChoices(side);
   // 配方卡片出现、变宽会改面板宽度；面板在小图标左边时要跟着挪。ResizeObserver 也会调，
   // 但页面不在前台渲染时它不触发，这里直接调一次
   place();
 }
-
-/** 一个英雄的格子：古董、装备两组，各自按价格从高到低。
- *  中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
- *  只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）。
- *  再加上池子里没有、但不要卷轴、配件都买得到的（combo，凑齐自动合成），它们的配件都已经在格子里了。
- *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：详情里挂"限时特惠"标签；
- *  only：其中本英雄买不到、凑不出的（池子往下所有层都没有，也不是能凑出来的），放最后一组"限时特惠"。
- *  ids 是古董、装备两组的，只有这些能加入清单、算"能合成" */
-function grid(h) {
-  const main = [...h.antiques, ...h.items];
-  const combo = h.combinable || [];
-  const extra = [...intermediatesOf(main, data.items), ...combo];
-  const up = h.offerUpgrades || {};
-  const offer = new Set((data.shared?.offer || []).map((id) => up[id] || id));
-  const reach = new Set([...closureOf(main, data.items), ...combo]);
-  const only = new Set([...offer].filter((id) => !reach.has(id) && data.items[id]));
-  const groups = [
-    { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
-    { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
-  ].filter((x) => x.ids.length);
-  const ids = groups.flatMap((x) => x.ids);
-  if (only.size) groups.push({ ids: byCost(only), title: "限时特惠", note: "只能从特惠刷到，整件买" });
-  return { groups, ids, combo, offer, only };
-}
-
-/** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
-const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).cost || 0));
-
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
  *  groups：[{ ids, title?, note? }]；没选过时不选，不出卡片；
@@ -380,38 +334,13 @@ function shop(groups, { combo = [], offer = new Set(), only = new Set(), hero = 
   return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets, combo, offer, only, hero, plan }) : null };
 }
 
-/** 选中那件的配方，只画一层，和游戏商店一样：
- *    这件
- *    ├ 几种配法都要的配件（同样的几件分开画、挨着放）
- *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"（按游戏文件里的顺序）
- *    └ 卷轴（要的话）
- *  只画怎么配，不看身上有什么：有没有看清单。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  左上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单浮窗里。
- *  右上角 × 关掉卡片（不选了），点格子再打开。
- *  "能合成"下面是这件的详情（facts）：强化槽、属性、主动 / 被动说明；点进配件就换成配件的。
- *  配方放最上面：这件的图标在卡片顶上，换选中时配方也不会被长短不一的说明挤得上下跳
- *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
- *  各自按格子顺序（价格从高到低）；点一件就换成看那件，和点格子一样 */
+/** 选中那件的配方卡片（itemcard.js）：左上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，
+ *  同一件可以放几次；拿掉在清单浮窗里。右上角 × 关掉卡片（不选了），点格子再打开。
+ *  点"能合成"里的一件就换成看那件，和点格子一样 */
 function detail(id, { targets = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
-  if (drill.root !== id) drill = { root: id, path: [] };
-  const plainTree = (pid) => buildTree(pid, data.items, new Map());
-  // 顺着点过的路径往下找；找不到（比如数据换了）就停在找得到的那层
-  const trail = [plainTree(id)];
-  for (const pid of drill.path) {
-    const next = item(pid).recipe && subNodes(trail.at(-1)).find((c) => c.id === pid);
-    if (!next) break;
-    trail.push(next);
-  }
-  drill.path = drill.path.slice(0, trail.length - 1);
-  const cur = trail.at(-1);
-  const go = (path) => {
-    drill.path = path;
-    renderPanel(true);
-  };
-
   // 加没加过都一样写"加入清单"，点一次加一件；满了变灰
   const full = plan.length >= PLAN_MAX;
-  const add =
+  const add = (cur) =>
     hero && targets.includes(cur.id)
       ? el("button", {
           type: "button",
@@ -422,90 +351,6 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
           onclick: () => setPlan(hero, [...plan, cur.id]),
         })
       : null;
-
-  const crumbs =
-    trail.length > 1
-      ? el(
-          "div",
-          { class: "crumbs" },
-          trail.map((n, i) =>
-            i < trail.length - 1
-              ? [
-                  el("button", { type: "button", class: "crumb", text: name(n.id), onclick: () => go(drill.path.slice(0, i)) }),
-                  el("span", { class: "crumb-sep", text: "›" }),
-                ]
-              : el("span", { class: "crumb cur", text: name(n.id) }),
-          ),
-        )
-      : null;
-
-  const it = item(cur.id);
-  const top = el(
-    "div",
-    { class: "tbox root", title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
-    el("span", { class: "tn", text: it.name }),
-    it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
-  );
-
-  // 一格一件：配方要两个护腕就画两格，不写 ×2
-  const part = (n) => {
-    const pid = n.id;
-    const pit = item(pid);
-    const open = !!pit.recipe; // 还能再拆的都能点进去
-    const tip = [pit.cost ? `${pit.name} · ${pit.cost} 金` : pit.name, open ? "点一下看它的配方" : null];
-    return el(
-      open ? "button" : "div",
-      {
-        type: open ? "button" : null,
-        class: `tbox${open ? " open" : ""}`,
-        title: tip.filter(Boolean).join("\n"),
-        onclick: open ? () => go([...drill.path, pid]) : null,
-      },
-      el("span", { class: "tic" }, icon(pid, "ic-node")),
-      el("span", { class: "tn", text: pit.name }),
-      pit.cost ? el("span", { class: "tc", text: String(pit.cost) }) : null,
-    );
-  };
-  // 同样的几件挨着画
-  const parts = (nodes) => groupById(nodes).flat().map(part);
-
-  // 只能从特惠拿到的整件买，配方不画（配件本英雄也凑不齐）
-  let kids = [];
-  if (cur.routes && !only.has(cur.id)) {
-    const routes = cur.routes; // 不看身上有什么，按游戏文件里的顺序
-    const common = commonIds(routes.map((r) => r.ids));
-    kids = parts(splitOff(routes[0].children, common)[0]);
-    if (routes.length > 1) {
-      const rest = routes.map((r) => splitOff(r.children, common)[1]);
-      kids.push(
-        el(
-          "div",
-          { class: "choice", title: "这几种配法任选一种" },
-          // "或"和后面那种配法连在一起；放不下一行时 renderPanel 给框加 stack，一种一行、"或"夹在中间
-          rest.map((nodes, i) => {
-            const opt = el("div", { class: "opt" }, parts(nodes));
-            return i ? el("div", { class: "alt" }, el("span", { class: "or", text: "或" }), opt) : opt;
-          }),
-        ),
-      );
-    }
-    if (cur.scroll) {
-      kids.push(
-        el(
-          "div",
-          { class: "tbox scroll", title: `卷轴 ${cur.scroll} 金，合成时另付` },
-          el("span", { class: "tic" }, el("img", { class: "ic-node", src: "img/recipe.png", alt: "" })),
-          el("span", { class: "tn", text: "卷轴" }),
-          el("span", { class: "tc", text: String(cur.scroll) }),
-        ),
-      );
-    }
-  }
-
-  const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
-  const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
-  const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
   // 右上角关掉卡片：不选了，点格子再打开
   const close = el("button", {
     type: "button",
@@ -518,130 +363,24 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
       renderPanel(true);
     },
   });
-  return el(
-    "div",
-    { class: "detail" },
-    close,
-    add,
-    crumbs,
-    el(
-      "div",
-      { class: "tree" },
-      el("div", { class: "troot" }, top, kids.length ? el("div", { class: "kids" }, kids.map((k) => el("div", { class: "tnode" }, k))) : null),
-    ),
-    // 池子里没有的：说一下它是怎么来的
-    combo.includes(cur.id) ? el("p", { class: "combo-note", text: "不在本英雄池子里：配件都买得到、不要卷轴，凑齐自动合成" }) : null,
-    only.has(cur.id)
-      ? el("p", { class: "combo-note", text: "只能从限时特惠刷到：整件买、打折，刷不刷得到看运气，所以不画配方、不能加入清单" })
-      : null,
-    uses.length
-      ? el(
-          "div",
-          { class: "uses" },
-          el("span", { class: "uses-label", text: "能合成" }),
-          // 一行放不下时折到下一行，和第一件对齐，不跑到"能合成"底下
-          el(
-            "div",
-            { class: "uses-list" },
-            uses.map((u) =>
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "use",
-                  title: `看${name(u)}的配方`,
-                  onclick: () => {
-                    // 从配件里点上来的（比如 极 › 臂甲 › 护腕 点"极"）也回到那件最上面
-                    drill = { root: u, path: [] };
-                    pick = { hero, id: u };
-                    renderPanel(true);
-                    // 矮屏格子要滚时，选中的那格可能在下面看不到
-                    $("panel-body").querySelector(".cell.sel")?.scrollIntoView({ block: "nearest" });
-                  },
-                },
-                icon(u, "ic-sm"),
-                el("span", { text: name(u) }),
-              ),
-            ),
-          ),
-        )
-      : null,
-    facts(cur.id, only.has(cur.id) ? "only" : offer.has(cur.id) ? "also" : null),
-  );
-}
-
-/** 详情（游戏里鼠标移到物品上看到的那些）：强化槽、属性、主动 / 被动说明，和上面的配方之间一条线；什么都没有时是 null。
- *  offer："also"（限时特惠也可能刷出）、"only"（只能从限时特惠刷到）时强化槽右边挂"限时特惠"标签 */
-function facts(id, offer = null) {
-  const it = item(id);
-  const stats = it.stats || [];
-  // "主动：xxx""被动：xxx"这种是小标题；空行只是分段，不画
-  const desc = (it.desc || "")
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => el("div", { class: /^(主动|被动|开关|使用|切换)：/.test(l) ? "dh" : "dl", text: l }));
-  if (!it.slots && !offer && !stats.length && !desc.length) return null;
-  const tag = offer
-    ? el("span", {
-        class: "offer-tag",
-        title: offer === "only" ? "只能从限时特惠刷到：整件买、打折" : "限时特惠也可能刷出这件（打折），平时也能买、能合成",
-        text: "限时特惠",
-      })
-    : null;
-  return el(
-    "div",
-    { class: "facts" },
-    it.slots || tag
-      ? el(
-          "div",
-          { class: "slots" },
-          it.slots
-            ? el(
-                "span",
-                { class: "slots-in", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
-                el("span", { class: "slots-l", text: "强化槽" }),
-                el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
-                el("span", { class: "slots-n", text: String(it.slots) }),
-              )
-            : null,
-          tag,
-        )
-      : null,
-    stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
-    desc.length ? el("div", { class: "desc" }, desc) : null,
-  );
-}
-
-/** 一个节点下一层的所有配件（几种配法都算），点开时按 id 找 */
-const subNodes = (n) => (n.routes || []).flatMap((r) => r.children);
-
-/** 几种配法都要的配件：id → 件数（取各条配方里最少的件数） */
-function commonIds(routes) {
-  const count = (ids) => ids.reduce((m, c) => m.set(c, (m.get(c) || 0) + 1), new Map());
-  const [first, ...others] = routes.map(count);
-  for (const m of others) for (const [c, k] of first) first.set(c, Math.min(k, m.get(c) || 0));
-  return first;
-}
-
-/** 把一条配方拆出来的子节点分成两份：common 里的那几件、剩下的 */
-function splitOff(children, common) {
-  const left = new Map(common);
-  const shared = [];
-  const rest = [];
-  for (const n of children) {
-    if (left.get(n.id) > 0) {
-      left.set(n.id, left.get(n.id) - 1);
-      shared.push(n);
-    } else rest.push(n);
-  }
-  return [shared, rest];
-}
-
-/** 同样的配件并成一组，按第一次出现的顺序 */
-function groupById(nodes) {
-  const groups = new Map();
-  for (const n of nodes) groups.set(n.id, [...(groups.get(n.id) || []), n]);
-  return [...groups.values()];
+  return recipeCard(id, {
+    data,
+    drill,
+    rerender: () => renderPanel(true),
+    targets,
+    combo,
+    offer,
+    only,
+    buttons: (cur) => [close, add(cur)],
+    onUse: (u) => {
+      // 从配件里点上来的（比如 极 › 臂甲 › 护腕 点"极"）也回到那件最上面
+      drill = { root: u, path: [] };
+      pick = { hero, id: u };
+      renderPanel(true);
+      // 矮屏格子要滚时，选中的那格可能在下面看不到
+      $("panel-body").querySelector(".cell.sel")?.scrollIntoView({ block: "nearest" });
+    },
+  });
 }
 
 // ---------------------------------------------------------------- 清单
@@ -785,13 +524,6 @@ function planCard(hero, plan) {
     ),
   );
   return blocks;
-}
-
-/** target 的配方（往下所有层、所有配法）里有没有 part */
-function contains(target, part, depth = 0) {
-  const r = data.items[target]?.recipe;
-  if (!r || depth > 10) return false;
-  return r.some((route) => route.some((c) => c === part || contains(c, part, depth + 1)));
 }
 
 // ---------------------------------------------------------------- 数据

@@ -197,8 +197,8 @@ def item_cost(item, defs, recipes, memo={}):
     合不成的按物品定义里的 ItemCost。
 
     有 6 件的 ItemCost 和合计对不上（深渊便鞋写 5800、合计 5700，亲王短刀写 4700、合计 4975 等），
-    按合计：配装、配方里配件和卷轴的价钱都是按这个拆出来的，顶上的价格要和它们加起来一样；
-    midwaymadness.org 也按合计"""
+    按合计：配装、配方里配件和卷轴的价钱都是按这个拆出来的，顶上的价格要和它们加起来一样。
+    midwaymadness.org 现在写的是 ItemCost（见 docs/site-diff.md）"""
     if item not in memo:
         memo[item] = 0  # 防环
         own = int(defs.get(item, {}).get("ItemCost") or 0)
@@ -241,16 +241,19 @@ def ability_values(d):
 DESC_FIXES = {
     # 活动把按最大生命值算的毒（poison_damage_per_second）改成 0，换成每秒固定伤害 poison_base_damage
     "item_hydras_breath": ("每秒造成目标%poison_damage_per_second%%%最大生命值的魔法伤害", "每秒造成%poison_base_damage%点魔法伤害"),
+    # 奥林匹斯护手：说明里写的变量名和数值里的对不上（数值叫 int_damage_pct），不改会填成"?"
+    "item_dark_carnival_relic_lightning_hands": ("%int_damage_multiplier%", "%int_damage_pct%"),
 }
 
 
 def stat_lines(item, defs, loc):
     """属性加成那几行："+$armor" → "+20 护甲"，"%+$evasion" → "+15% 闪避"。
-    只要 + / - 开头的（属性加成），"每秒伤害：" 这种说明里已经有了"""
+    只要 + / - 开头的（属性加成），"每秒伤害：" 这种说明里已经有了。
+    活动改成 0 的不列（斯嘉蒂之眼的生命值、魔法值，刷新球的攻击力这些），游戏里也不显示"""
     lines = []
     for key, value in ability_values(defs.get(item, {})).items():
         label = loc.get(f"dota_tooltip_ability_{item}_{key}")
-        if not label:
+        if not label or all(re.fullmatch(r"-?0*\.?0*", x) for x in value.split("/")):
             continue
         pct = label.startswith("%")
         label = re.sub(r"<[^>]+>", "", label.lstrip("%")).strip()

@@ -57,6 +57,41 @@ export function intermediatesOf(roots, items) {
   return [...closureOf(roots, items)].filter((id) => !roots.includes(id) && items[id]?.recipe?.length);
 }
 
+/** target 的配方（往下所有层、所有配法）里有没有 part */
+export function contains(target, part, items, depth = 0) {
+  const r = items[target]?.recipe;
+  if (!r || depth > 10) return false;
+  return r.some((route) => route.some((c) => c === part || contains(c, part, items, depth + 1)));
+}
+
+/** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
+export const byCost = (ids, items) => [...ids].sort((a, b) => (items[b]?.cost || 0) - (items[a]?.cost || 0));
+
+/** 一个英雄的格子：古董、装备两组，各自按价格从高到低。覆盖层和桌面端装备页（选了英雄时）一样。
+ *  中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
+ *  只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）。
+ *  再加上池子里没有、但不要卷轴、配件都买得到的（combo，凑齐自动合成），它们的配件都已经在格子里了。
+ *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：详情里挂"限时特惠"标签；
+ *  only：其中本英雄买不到、凑不出的（池子往下所有层都没有，也不是能凑出来的），放最后一组"限时特惠"。
+ *  ids 是古董、装备两组的，只有这些能加入清单、算"能合成" */
+export function heroGrid(h, data) {
+  const items = data.items;
+  const main = [...h.antiques, ...h.items];
+  const combo = h.combinable || [];
+  const extra = [...intermediatesOf(main, items), ...combo];
+  const up = h.offerUpgrades || {};
+  const offer = new Set((data.shared?.offer || []).map((id) => up[id] || id));
+  const reach = new Set([...closureOf(main, items), ...combo]);
+  const only = new Set([...offer].filter((id) => !reach.has(id) && items[id]));
+  const groups = [
+    { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => items[id]?.antique)])], items), title: "古董" },
+    { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !items[id]?.antique)])], items), title: "装备" },
+  ].filter((x) => x.ids.length);
+  const ids = groups.flatMap((x) => x.ids);
+  if (only.size) groups.push({ ids: byCost(only, items), title: "限时特惠", note: "只能从特惠刷到，整件买" });
+  return { groups, ids, combo, offer, only };
+}
+
 /** target 的合成路径，标出身上已有的部分。
  *
  *  从 target 往下拆：身上有这件就直接用掉、标成已有，不再往下拆；没有就按它的配方继续拆，

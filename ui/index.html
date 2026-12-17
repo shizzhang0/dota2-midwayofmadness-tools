@@ -5,30 +5,52 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Midway of Madness 工具</title>
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/itemcard.css">
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <header class="top">
-    <h1>Midway of Madness 工具</h1>
+  <!-- 自己画的标题栏：空白处按住拖、双击最大化（titlebar.js） -->
+  <header class="titlebar" data-tauri-drag-region="deep">
+    <div class="brand"><img src="img/app-icon.png" alt=""><span>Midway of Madness 工具</span></div>
+    <nav class="nav" id="nav" aria-label="页面">
+      <button type="button" data-page="items">装备</button>
+      <button type="button" data-page="souvenirs">纪念品</button>
+      <button type="button" data-page="augments">强化词条</button>
+    </nav>
     <span class="pill" id="conn" title="收到 Dota 推来的 GSI 数据时显示“Dota 已连接”。覆盖层要在「无边框窗口」显示模式下才看得到">未连接</span>
+    <div class="win-btns">
+      <button type="button" class="win-btn" id="win-min" title="最小化" aria-label="最小化">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg>
+      </button>
+      <button type="button" class="win-btn" id="win-max" title="最大化" aria-label="最大化">
+        <svg class="i-max" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9"/></svg>
+        <svg class="i-restore" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5V.5h7v7h-2"/><rect x=".5" y="2.5" width="7" height="7"/></svg>
+      </button>
+      <button type="button" class="win-btn close" id="win-close" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg>
+      </button>
+    </div>
   </header>
   <p class="notice" id="notice" hidden></p>
 
-  <main>
-    <section class="card pools">
-      <div class="row">
-        <h2>英雄查询</h2>
+  <main class="desk">
+    <!-- 装备、纪念品两页：上面选英雄、搜索，左边按组列格子，右边点中那件的卡片 -->
+    <div class="toolbar" id="toolbar">
+      <div class="hero-pick" id="hero-pick">
+        <button type="button" class="hero-btn" id="hero-btn" aria-haspopup="true" aria-expanded="false"></button>
+        <button type="button" class="hero-clear" id="hero-clear" title="回到全部英雄" aria-label="回到全部英雄" hidden>×</button>
+        <div class="hero-pop" id="hero-pop" hidden></div>
       </div>
-      <div class="hero-grid" id="hero-grid" role="group" aria-label="选英雄"></div>
-      <div class="row hero-head">
-        <div class="hero-banner" id="hero-banner"></div>
-        <nav class="tabs" id="pool-tabs">
-          <button type="button" data-tab="shop">商店池</button>
-          <button type="button" data-tab="souvenirs">纪念品</button>
-        </nav>
-      </div>
-      <div id="pool-body"></div>
-      <p class="hint" id="pool-source"></p>
+      <input type="search" class="search" id="search" spellcheck="false" autocomplete="off">
+      <span class="tb-count" id="tb-count"></span>
+    </div>
+    <div class="browse" id="browse">
+      <div class="list" id="list"></div>
+      <aside class="side" id="side"></aside>
+    </div>
+    <section class="soon" id="soon" hidden>
+      <h2>强化词条</h2>
+      <p>还在做：从游戏文件读出英雄技能强化、纪念品强化（每条四档数值），下一版加上。</p>
     </section>
   </main>
 </body>
