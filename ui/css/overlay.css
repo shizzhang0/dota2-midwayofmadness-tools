@@ -9,8 +9,8 @@ html, body {
 }
 
 /* 藏起来时整窗穿透（hittest.rs 收到空矩形），这里只管看不见 */
-.fab, .panel { transition: opacity 150ms; }
-body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
+.fab, .panel, .plan-float { transition: opacity 150ms; }
+body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; pointer-events: none; }
 
 /* ---- 小图标：程序图标本身（自带圆角底板），按住拖，点一下展开 ---- */
 .fab {
@@ -44,23 +44,44 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
   align-items: flex-start;
   gap: 6px;
 }
-.panel[hidden], .panel-col[hidden], .panel-side[hidden], .panel-plan[hidden] { display: none; }
+.panel[hidden], .panel-col[hidden], .panel-info[hidden], .panel-side[hidden], .plan-float[hidden] { display: none; }
 .panel.detail-left { flex-direction: row-reverse; }
-.panel-main, .panel-side, .panel-plan {
+.panel-main, .panel-info, .panel-side, .plan-float {
   border-radius: 10px;
   background: rgba(21, 17, 28, 0.92);
   border: 1px solid rgba(246, 196, 72, 0.3);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 .panel-main { display: flex; flex-direction: column; width: 470px; max-height: 80vh; }
-/* 配方卡片、清单卡片上下叠在一列，各自只有内容那么高；太高时清单卡片自己滚，配方不动。
+/* 详情卡片、配方卡片上下叠在一列，各自只有内容那么高；太高时详情卡片自己滚，配方不动。
    配方里一行最多 5 格（狂战斧：坚韧球、阔剑、阔剑、压制之刃、卷轴），内容宽 340 */
 .panel-col { display: flex; flex-direction: column; gap: 6px; width: 354px; max-height: 80vh; }
-.panel-side, .panel-plan { box-sizing: border-box; width: 100%; overflow: auto; }
+.panel-info, .panel-side { box-sizing: border-box; width: 100%; overflow: auto; }
+.panel-info { min-height: 48px; padding: 7px 10px 8px; }
 .panel-side { position: relative; flex: none; max-height: 80vh; padding: 4px 6px 8px; }
-.panel-plan { min-height: 0; padding: 6px 8px 2px; }
-.panel-side::-webkit-scrollbar, .panel-plan::-webkit-scrollbar { width: 6px; }
-.panel-side::-webkit-scrollbar-thumb, .panel-plan::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
+.panel-info::-webkit-scrollbar, .panel-side::-webkit-scrollbar, .plan-body::-webkit-scrollbar { width: 6px; }
+.panel-info::-webkit-scrollbar-thumb, .panel-side::-webkit-scrollbar-thumb, .plan-body::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
+
+/* ---- 详情卡片：强化槽、属性、主动 / 被动，和游戏里鼠标移到物品上看到的一样 ---- */
+.slots { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; color: #9a90aa; font-size: 11px; }
+.pips { display: flex; gap: 3px; }
+.pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #f6c448; box-shadow: 0 0 3px rgba(246, 196, 72, 0.6); }
+.slots-n { color: #f6c448; font-weight: 600; }
+.panel-info .stats { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; color: #e9e4f0; font-size: 12px; }
+.panel-info .desc { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); color: #c9c1d6; font-size: 12px; line-height: 1.45; }
+.panel-info .desc:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.desc .dh { margin-top: 5px; color: #f6c448; font-weight: 600; }
+.desc .dh:first-child { margin-top: 0; }
+
+/* ---- 清单浮窗：和面板分开，按住标题栏拖；收起时只剩标题栏 ---- */
+.plan-float { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; width: 354px; max-height: 80vh; }
+.plan-float .plan-head { flex: none; align-items: center; margin: 0; padding: 6px 8px; cursor: grab; touch-action: none; }
+.plan-float .plan-head.dragging { cursor: grabbing; }
+.plan-body { min-height: 0; overflow: auto; padding: 0 8px 2px; }
+.plan-float.min .plan-body { display: none; }
+.plan-sp { flex: 1; }
+.plan-mini { display: flex; flex: 1; min-width: 0; gap: 3px; overflow: hidden; }
+.ic-mini { width: 26px; height: 19px; }
 
 .panel-head {
   display: flex;
@@ -87,7 +108,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .section-title.sub { margin-top: 10px; }
 
 /* 物品图原图 88×64，纪念品 64×64（.sq） */
-.ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp { display: block; flex: none; border-radius: 3px; object-fit: cover; }
+.ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp, .ic-mini { display: block; flex: none; border-radius: 3px; object-fit: cover; }
 .noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
 
 /* ---- 图标格子：只标选中的那件（金框）；有没有看清单 ---- */
@@ -198,10 +219,10 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
    一件配件一个小块：只画图标、下面写单价；已有的绿框打勾写"已有"（和格子一样） ---- */
 .plan-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .plan-title { color: #f6c448; font-size: 12px; font-weight: 600; }
-.plan-n { flex: 1; color: #9a90aa; font-size: 11px; }
-.plan-clear, .pb-x { padding: 0 2px; border: 0; background: none; color: #9a90aa; font: inherit; cursor: pointer; }
-.plan-clear { font-size: 11px; }
-.plan-clear:hover, .pb-x:hover { color: #f6c448; }
+.plan-n { color: #9a90aa; font-size: 11px; }
+.plan-btn, .pb-x { padding: 0 2px; border: 0; background: none; color: #9a90aa; font: inherit; cursor: pointer; }
+.plan-btn { font-size: 11px; }
+.plan-btn:hover, .pb-x:hover { color: #f6c448; }
 .pb { padding: 5px 0 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .pb-head { display: flex; align-items: center; gap: 6px; }
 .pb-head .chips { flex: 1; min-width: 0; margin-top: 0; }

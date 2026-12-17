@@ -1,4 +1,4 @@
-/** 游戏内覆盖层。窗口铺满主显示器，平时整窗鼠标穿透；只有小图标和展开的面板吃鼠标（hittest.rs），
+/** 游戏内覆盖层。窗口铺满主显示器，平时整窗鼠标穿透；只有小图标、展开的面板和清单浮窗吃鼠标（hittest.rs），
  *  窗口也不抢焦点，点完直接按技能键就行。
  *
  *  显示条件：Dota 在前台、在迷乱奇境对局里。
@@ -8,13 +8,13 @@
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
  *  本英雄池子里的、合成它们要经过的中间件，和池子里没有但配件凑齐会自动合成的（不要卷轴，比如矮人直升机的慧夜对剑）
  *  放在一起，按游戏的 IsAntique 分进古董或装备。
- *  选中那件的配方是挂在格子旁边的一张卡片，朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
- *  只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
- *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件），清单卡片接在配方卡片下面：每件拆到底，
- *  身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
+ *  选中那件的详情（强化槽、属性、主动 / 被动）和配方是挂在格子旁边的两张卡片，上下叠着，朝屏幕中间那侧
+ *  （面板在小图标右边就放右边，在左边就放左边），只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
+ *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
+ *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
  *  "有没有"只在清单里标，格子和配方都不标。
- *  限时特惠不放：公共池是全英雄共用的；本英雄专属的整件（斧王的原力鞋、望远镜这种）刷不刷得出来看运气、只能整件买，
- *  拆出来的配件（原力法杖、以太透镜）也买不到。
+ *  限时特惠也可能刷出的挂折扣角标；只能从特惠拿到的不放：公共池里格子没有的不是本英雄的东西；本英雄专属的整件
+ *  （斧王的原力鞋、望远镜这种）刷不刷得出来看运气、只能整件买，拆出来的配件（原力法杖、以太透镜）也买不到。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, intermediatesOf, itemIcon, heroIcon } from "./pooldata.js";
@@ -46,6 +46,10 @@ const state = {
   open: saved.open === true,
   // 选中的物品。以前分页时存的是 { 分页: 物品 }，取当时那页选的
   sel: typeof saved.sel === "string" ? saved.sel : typeof saved.sel?.[saved.tab] === "string" ? saved.sel[saved.tab] : null,
+  // 清单浮窗：和面板分开，自己拖到哪算哪；null = 默认（屏幕右边，和小图标默认一样高）。收起时只剩标题栏
+  planX: Number.isFinite(saved.planX) ? saved.planX : null,
+  planY: Number.isFinite(saved.planY) ? saved.planY : null,
+  planMin: saved.planMin === true,
   // 清单：英雄 → 放进去的物品，按放进去的顺序；同一件可以放几次
   plans: Object.fromEntries(
     Object.entries(saved.plans && typeof saved.plans === "object" ? saved.plans : {})
@@ -59,8 +63,11 @@ const fab = $("fab");
 const panel = $("panel");
 const panelMain = $("panel-main");
 const col = $("panel-col");
+const info = $("panel-info");
 const side = $("panel-side");
-const planBox = $("panel-plan");
+const planFloat = $("plan-float");
+const planHead = $("plan-head");
+const planBody = $("plan-body");
 
 function load() {
   try {
@@ -141,14 +148,27 @@ function place() {
   reportRects();
 }
 
+/** 清单浮窗放到 state.planX/planY，夹在屏幕里（只夹显示的位置，存的不改：清单变高被往上挤，变矮又回原处） */
+function placePlan() {
+  if (!planFloat.hidden) {
+    const w = planFloat.offsetWidth;
+    const h = planFloat.offsetHeight;
+    const x = state.planX ?? innerWidth - w - 16;
+    const y = state.planY ?? Math.round(innerHeight * 0.24);
+    planFloat.style.left = `${clamp(x, 0, Math.max(0, innerWidth - w))}px`;
+    planFloat.style.top = `${clamp(y, 0, Math.max(0, innerHeight - h))}px`;
+  }
+  reportRects();
+}
+
 let reported = "";
 
 /** 把小图标、面板的矩形报给 Rust：只有这几块吃鼠标，其余地方穿透到游戏。藏起来时报空 */
 function reportRects() {
   const rects = [];
   if (!document.body.classList.contains("hidden")) {
-    // 面板是三块：格子那块、配方卡片、清单卡片，中间、卡片下面的空处穿透到游戏
-    for (const e of panel.hidden ? [fab] : [fab, panelMain, side, planBox]) {
+    // 面板是三块：格子那块、详情卡片、配方卡片，中间、卡片下面的空处穿透到游戏；清单浮窗另算，面板收起也在
+    for (const e of [fab, ...(panel.hidden ? [] : [panelMain, info, side]), planFloat]) {
       if (e.hidden) continue;
       const r = e.getBoundingClientRect();
       rects.push([r.left, r.top, r.width, r.height].map((v) => Math.round(v * devicePixelRatio)));
@@ -230,8 +250,26 @@ draggable(head, {
   },
 });
 
+// 清单浮窗：按住标题栏（按钮除外）拖
+draggable(planHead, {
+  canStart: (e) => !e.target.closest("button"),
+  start: () => [planFloat.offsetLeft, planFloat.offsetTop],
+  move: (x, y) => {
+    state.planX = clamp(x, 0, Math.max(0, innerWidth - planFloat.offsetWidth));
+    state.planY = clamp(y, 0, Math.max(0, innerHeight - planFloat.offsetHeight));
+    placePlan();
+  },
+  end: (moved) => {
+    if (moved) save();
+  },
+});
+
 new ResizeObserver(place).observe(panel);
-window.addEventListener("resize", place);
+new ResizeObserver(placePlan).observe(planFloat);
+window.addEventListener("resize", () => {
+  place();
+  placePlan();
+});
 
 // ---------------------------------------------------------------- 内容
 
@@ -242,44 +280,34 @@ function renderPanel(force = false) {
   const key = `${hero}|${[...owned].map(([k, v]) => `${k}*${v}`).sort().join(",")}`;
   if (!force && key === shown) return;
   shown = key;
+  const g = h && grid(h);
+  // 清单浮窗和面板分开：面板收起也画。清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
+  const plan = g ? (state.plans[hero] || []).filter((id) => g.ids.includes(id)) : [];
+  renderPlan(hero, plan);
   if (panel.hidden) return;
 
   const body = $("panel-body");
   if (!h) {
     $("panel-who").replaceChildren(el("span", { class: "hero-name", text: "迷乱奇境" }));
     body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里显示它的古董、装备和合成路径。" : "池子数据还没读出来。" }));
+    info.replaceChildren();
     side.replaceChildren();
-    planBox.replaceChildren();
-    side.hidden = planBox.hidden = col.hidden = true;
+    info.hidden = side.hidden = col.hidden = true;
     place();
     return;
   }
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
-  // 中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
-  // 只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）。
-  // 再加上池子里没有、但不要卷轴、配件都买得到的（凑齐自动合成），它们的配件都已经在格子里了
-  const main = [...h.antiques, ...h.items];
-  const combo = h.combinable || [];
-  const extra = [...intermediatesOf(main, data.items), ...combo];
-  // 限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：不单独分组，格子和配方上挂个角标
-  const up = h.offerUpgrades || {};
-  const offer = new Set((data.shared?.offer || []).map((id) => up[id] || id));
-  const groups = [
-    { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
-    { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
-  ].filter((g) => g.ids.length);
-  // 清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
-  const ids = groups.flatMap((g) => g.ids);
-  const plan = (state.plans[hero] || []).filter((id) => ids.includes(id));
-  const { blocks, card } = shop(groups, { main, combo, offer, hero, plan });
+  const { blocks, card, cur } = shop(g.groups, { main: g.main, combo: g.combo, offer: g.offer, hero, plan });
   body.replaceChildren(...blocks);
+  // 详情（属性、主动 / 被动、强化槽）跟着配方卡片顶上那件走，点进配件就换成配件的
+  const facts = cur ? infoCard(cur) : [];
+  info.replaceChildren(...facts);
+  info.hidden = !facts.length;
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = !card;
-  planBox.replaceChildren(...planCard(hero, plan));
-  planBox.hidden = !plan.length;
-  col.hidden = side.hidden && planBox.hidden;
+  col.hidden = side.hidden && info.hidden;
   // "或"框：一行放得下就一行，放不下就一种配法一行，不要前两种一行、第三种掉到下一行
   for (const c of side.querySelectorAll(".choice")) {
     c.classList.remove("stack");
@@ -288,6 +316,24 @@ function renderPanel(force = false) {
   // 配方卡片出现、变宽会改面板宽度；面板在小图标左边时要跟着挪。ResizeObserver 也会调，
   // 但页面不在前台渲染时它不触发，这里直接调一次
   place();
+}
+
+/** 一个英雄的格子：古董、装备两组，各自按价格从高到低。
+ *  中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
+ *  只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）。
+ *  再加上池子里没有、但不要卷轴、配件都买得到的（combo，凑齐自动合成），它们的配件都已经在格子里了。
+ *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算），不单独分组，格子和配方上挂个角标 */
+function grid(h) {
+  const main = [...h.antiques, ...h.items];
+  const combo = h.combinable || [];
+  const extra = [...intermediatesOf(main, data.items), ...combo];
+  const up = h.offerUpgrades || {};
+  const offer = new Set((data.shared?.offer || []).map((id) => up[id] || id));
+  const groups = [
+    { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
+    { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
+  ].filter((x) => x.ids.length);
+  return { groups, ids: groups.flatMap((x) => x.ids), main, combo, offer };
 }
 
 /** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -330,8 +376,9 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
-  // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
-  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, combo, offer, hero, plan }) : null };
+  // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）；cur 是配方卡片顶上正在看的那件
+  const d = sel ? detail(sel, { targets: ids, combo, offer, hero, plan }) : null;
+  return { blocks: blocks.filter(Boolean), card: d?.card ?? null, cur: d?.cur ?? null };
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -339,8 +386,9 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
  *    ├ 几种配法都要的配件（同样的几件分开画、挨着放）
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"（按游戏文件里的顺序）
  *    └ 卷轴（要的话）
- *  只画怎么配，不看身上有什么：有没有看清单卡片。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单卡片里。
+ *  只画怎么配，不看身上有什么：有没有看清单。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
+ *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单浮窗里。
+ *  返回 { card, cur }：cur 是卡片顶上正在看的那件（点进配件就是配件），详情卡片跟着它
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
@@ -368,7 +416,7 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
           type: "button",
           class: "add-plan",
           disabled: full ? "" : null,
-          title: full ? `清单最多 ${PLAN_MAX} 件，先在下面拿掉一件` : "加入清单：下面列出拆到底要哪些配件，点一次加一件",
+          title: full ? `清单最多 ${PLAN_MAX} 件，先在清单里拿掉一件` : "加入清单：清单浮窗里列出拆到底要哪些配件，点一次加一件",
           text: "＋ 加入清单",
           onclick: () => setPlan(hero, [...plan, cur.id]),
         })
@@ -462,7 +510,7 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
   const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
   const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
   const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
-  return el(
+  const card = el(
     "div",
     { class: "detail" },
     add,
@@ -483,6 +531,32 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
         )
       : null,
   );
+  return { card, cur: cur.id };
+}
+
+/** 详情卡片：强化槽、属性、主动 / 被动说明（游戏里鼠标移到物品上看到的那些）。什么都没有时返回空 */
+function infoCard(id) {
+  const it = item(id);
+  const stats = it.stats || [];
+  if (!stats.length && !it.desc && !it.slots) return [];
+  // "主动：xxx""被动：xxx"这种是小标题；空行只是分段，不画
+  const desc = (it.desc || "")
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => el("div", { class: /^(主动|被动|开关|使用|切换)：/.test(l) ? "dh" : "dl", text: l }));
+  return [
+    it.slots
+      ? el(
+          "div",
+          { class: "slots", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
+          el("span", { class: "slots-l", text: "强化槽" }),
+          el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
+          el("span", { class: "slots-n", text: String(it.slots) }),
+        )
+      : null,
+    stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
+    desc.length ? el("div", { class: "desc" }, desc) : null,
+  ].filter(Boolean);
 }
 
 /** 一个节点下一层的所有配件（几种配法都算），点开时按 id 找 */
@@ -570,14 +644,46 @@ function planRows(plan) {
   });
 }
 
-/** 清单卡片的内容：标题行，每件一块（参照 midwaymadness.org 的合成清单，按中间件分组）：
+/** 清单浮窗：清单空了就藏起来。标题栏（按住拖）：清单 n/6、收起 / 展开、清空；收起时标题栏上排一溜小图标 */
+function renderPlan(hero, plan) {
+  planFloat.hidden = !plan.length;
+  if (!plan.length) {
+    planHead.replaceChildren();
+    planBody.replaceChildren();
+    placePlan();
+    return;
+  }
+  const min = state.planMin;
+  planFloat.classList.toggle("min", min);
+  planHead.replaceChildren(
+    el("span", { class: "plan-title", text: "清单" }),
+    el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
+    // 收起时标题栏上排一溜小图标，知道里面是什么
+    min ? el("span", { class: "plan-mini" }, plan.map((id) => icon(id, "ic-mini"))) : el("span", { class: "plan-sp" }),
+    el("button", {
+      type: "button",
+      class: "plan-btn",
+      title: min ? "展开清单" : "收起清单，只留标题栏",
+      text: min ? "展开" : "收起",
+      onclick: () => {
+        state.planMin = !state.planMin;
+        save();
+        renderPanel(true);
+      },
+    }),
+    el("button", { type: "button", class: "plan-btn", text: "清空", onclick: () => setPlan(hero, []) }),
+  );
+  planBody.replaceChildren(...(min ? [] : planCard(hero, plan)));
+  placePlan();
+}
+
+/** 清单浮窗的内容，每件一块（参照 midwaymadness.org 的合成清单，按中间件分组）：
  *    图标 名字 [它直接要的：身上有的、基础物品] [它自己的卷轴]            ×
  *      ↳ 中间件  [这一组拆到底的配件] [这一组的卷轴]
  *  每张卷轴都在它那件所在的那一行，一组里有几张时合成一块、鼠标移上去写明细。
  *  一件配件一个小块，只画图标、下面写单价（名字鼠标移上去看），已有的在前、绿框打勾写"已有"，同样的几件挨着。
  *  一行最多：名字那行 4 块（阿哈利姆神杖），中间件那行 6 块（欺诈师斗篷），一行放得下。整件已经有了就只写"已合成" */
 function planCard(hero, plan) {
-  if (!plan.length) return [];
   const same = (ids) => [...new Set(ids)].flatMap((id) => ids.filter((x) => x === id));
   const chip = (id, own) => {
     const it = item(id);
@@ -625,16 +731,7 @@ function planCard(hero, plan) {
           ),
     ),
   );
-  return [
-    el(
-      "div",
-      { class: "plan-head" },
-      el("span", { class: "plan-title", text: "清单" }),
-      el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
-      el("button", { type: "button", class: "plan-clear", text: "清空", onclick: () => setPlan(hero, []) }),
-    ),
-    ...blocks,
-  ];
+  return blocks;
 }
 
 /** target 的配方（往下所有层、所有配法）里有没有 part */

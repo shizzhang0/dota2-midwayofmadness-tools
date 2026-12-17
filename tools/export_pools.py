@@ -43,7 +43,7 @@ ATTRS = {
     "DOTA_ATTRIBUTE_ALL": "all",
 }
 # 描述里会引用的、不在 AbilityValues 里的顶层字段
-TOP_LEVEL_VALUES = ("AbilityCooldown", "AbilityManaCost", "AbilityCastRange", "AbilityDuration",
+TOP_LEVEL_VALUES = ("AbilityCooldown", "AbilityManaCost", "AbilityHealthCost", "AbilityCastRange", "AbilityDuration",
                     "AbilityChannelTime", "AbilityCastPoint", "AbilityCharges", "AbilityChargeRestoreTime")
 
 
@@ -102,10 +102,25 @@ def load_strings(game):
     return loc
 
 
+def merge_kv(base, over):
+    """over 一层层盖到 base 上（都是块的往下合，不然直接换掉），返回新的"""
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = merge_kv(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def load_items(game):
-    """物品定义：本体 → 活动物品（覆盖本体）→ 纪念品"""
-    defs = {}
-    for path in ("scripts/npc/items.txt", "scripts/npc/npc_items_custom.txt", "scripts/npc/npc_items_relics.txt"):
+    """物品定义：本体 → 活动改的本体数值（npc_abilities_override.txt，只合进本体有的物品）
+    → 活动物品（覆盖本体）→ 纪念品。
+
+    活动改本体的：阿托斯之棍、缚灵索冷却 10 秒、加伤害，怪蛇之息的毒，死灵书、扫帚柄、吸血鬼獠牙
+    变成古董（死灵书也不再是废弃物品）等"""
+    defs = {k: v for k, v in game.kv("scripts/npc/items.txt").items() if isinstance(v, dict)}
+    for k, v in game.kv("scripts/npc/npc_abilities_override.txt").items():
+        if isinstance(v, dict) and k in defs:
+            defs[k] = merge_kv(defs[k], v)
+    for path in ("scripts/npc/npc_items_custom.txt", "scripts/npc/npc_items_relics.txt"):
         defs.update((k, v) for k, v in game.kv(path).items() if isinstance(v, dict))
     return defs
 
@@ -167,6 +182,16 @@ def combinable(pool, recipes, defs):
     return sorted(out, key=lambda i: (-item_cost(i, defs, recipes), i))
 
 
+def slot_count(item, recipes):
+    """强化槽几个：配方拆到底有几件基础物品（第一种配法；几种配法拆到底件数都一样），基础物品自己 1 个。
+    游戏文件里没直接写，活动规则按配件给物品挂强化（m_vecComponentItemAffixWeights）；
+    和 midwaymadness.org 实测的槽位数对过 114 件，全对得上（亲王短刀 8，护腕 2，闪烁匕首 1）"""
+    r = recipes.get(item)
+    if not r:
+        return 1
+    return sum(slot_count(c, recipes) for c in r["routes"][0])
+
+
 def item_cost(item, defs, recipes, memo={}):
     """价格。能合成的按配件加卷轴的合计（第一种配法，几种配法的合计都一样），往下每层也这么算；
     合不成的按物品定义里的 ItemCost。
@@ -199,8 +224,23 @@ def ability_values(d):
     for k in TOP_LEVEL_VALUES:
         if isinstance(d.get(k), str):
             vals.setdefault(k.lower(), d[k])
-    # 多等级的写成 10/20/30，每级一样的只写一个
-    return {k: v.split()[0] if len(set(v.split())) == 1 else "/".join(v.split()) for k, v in vals.items() if v.split()}
+    # 多等级的写成 10/20/30，每级一样的只写一个；活动改的数有写成 4.000000 的，去掉多余的 0
+    def num(s):
+        return f"{float(s):g}" if re.fullmatch(r"-?\d+\.\d{4,}", s) else s
+
+    out = {}
+    for k, v in vals.items():
+        parts = [num(s) for s in v.split()]
+        if parts:
+            out[k] = parts[0] if len(set(parts)) == 1 else "/".join(parts)
+    return out
+
+
+# 活动改了数值、游戏没跟着改的说明：物品 → (原文里的一段, 换成)，换完再填数
+DESC_FIXES = {
+    # 活动把按最大生命值算的毒（poison_damage_per_second）改成 0，换成每秒固定伤害 poison_base_damage
+    "item_hydras_breath": ("每秒造成目标%poison_damage_per_second%%%最大生命值的魔法伤害", "每秒造成%poison_base_damage%点魔法伤害"),
+}
 
 
 def stat_lines(item, defs, loc):
@@ -217,15 +257,21 @@ def stat_lines(item, defs, loc):
             continue
         sign = "" if value.startswith("-") else label[0]
         label = re.sub(r"\$(\w+)", lambda m: loc.get(f"dota_ability_variable_{m.group(1)}", m.group(1)), label[1:])
+        # 变量名换出来的文字里也带 HTML（攻击距离后面的 <font>（仅远程）</font>）
+        label = re.sub(r"<[^>]+>", "", label)
         lines.append(f"{sign}{value}{'%' if pct else ''} {label.strip()}")
     return lines
 
 
 def describe(item, defs, loc):
-    """活动物品的中文描述：填好 %数值%，去掉 HTML 标签，<br> 换成换行"""
+    """物品的中文描述：填好 %数值%，去掉 HTML 标签，<br> 换成换行"""
     tpl = loc.get(f"dota_tooltip_ability_{item}_description")
     if not tpl:
         return None
+    if item in DESC_FIXES:
+        old, new = DESC_FIXES[item]
+        if old in tpl:
+            tpl = tpl.replace(old, new)
     vals = ability_values(defs.get(item, {}))
 
     def fill(m):
@@ -387,14 +433,17 @@ def main():
                 entry["scroll"] = recipes[it]["scroll"]
         if d.get("IsAntique") == "1":
             entry["antique"] = True
-        if it.startswith(("item_dc_", "item_dark_carnival_")) or d.get("IsAntique") == "1":
-            if not it.startswith("item_dark_carnival_relic_"):
-                stats = stat_lines(it, defs, loc)
-                if stats:
-                    entry["stats"] = stats
-            desc = describe(it, defs, loc)
-            if desc:
-                entry["desc"] = desc
+        # 属性、主动 / 被动说明：覆盖层详情框、桌面端都用。纪念品只要说明
+        if not it.startswith("item_dark_carnival_relic_"):
+            stats = stat_lines(it, defs, loc)
+            if stats:
+                entry["stats"] = stats
+            # 阿哈利姆魔晶买了就吃掉，不占格子，没有强化槽
+            if it != "item_aghanims_shard":
+                entry["slots"] = slot_count(it, recipes)
+        desc = describe(it, defs, loc)
+        if desc:
+            entry["desc"] = desc
         items_out[it] = entry
 
     # 重名的分开：活动版（item_dc_宽容之靴 和本体 item_宽容之靴）加"活动版"，
