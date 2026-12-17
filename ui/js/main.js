@@ -1,10 +1,12 @@
-/** 主窗口：英雄查询（桌面端的百科，不跟着对局走），右上角显示 Dota 连没连上。
+/** 主窗口：自己画的标题栏（titlebar.js）、三页百科（desk.js，不跟着对局走），标题栏右边显示 Dota 连没连上。
  *  GSI 只在出问题、要用户动手时在顶上提示一行：端口监听失败、配置写不进去、配置刚写入而还没收到数据。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
-import { initPools } from "./pools.js";
+import { initTitlebar } from "./titlebar.js";
+import { initDesk } from "./desk.js";
 
 reportErrors();
-initPools();
+initTitlebar();
+initDesk();
 
 const $ = (id) => document.getElementById(id);
 

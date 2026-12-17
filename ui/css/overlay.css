@@ -38,7 +38,6 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 /* ---- 面板：图标格子一块，配方单独一张卡片挂在旁边（朝屏幕中间那侧），卡片只有内容那么高 ---- */
 .panel {
   --own: #5fd38a;
-  --line: rgba(255, 255, 255, 0.38);
   position: absolute;
   display: flex;
   align-items: flex-start;
@@ -59,21 +58,6 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 .panel-side { position: relative; box-sizing: border-box; width: 100%; flex: none; max-height: 80vh; overflow: auto; padding: 4px 6px 8px; }
 .panel-side::-webkit-scrollbar, .plan-body::-webkit-scrollbar { width: 6px; }
 .panel-side::-webkit-scrollbar-thumb, .plan-body::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
-
-/* ---- 详情：配方下面，强化槽、属性、主动 / 被动，和游戏里鼠标移到物品上看到的一样；和配方之间一条线 ---- */
-.facts { margin-top: 10px; padding: 8px 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-.slots { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; color: #9a90aa; font-size: 11px; }
-.slots-in { display: flex; align-items: center; gap: 6px; }
-/* 限时特惠也可能刷出 / 只能从特惠刷到：强化槽右边一个红色小标签 */
-.offer-tag { padding: 0 6px; border: 1px solid rgba(224, 68, 58, 0.6); border-radius: 4px; background: rgba(224, 68, 58, 0.15); color: #ff8f84; line-height: 16px; cursor: help; }
-.pips { display: flex; gap: 3px; }
-.pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #f6c448; box-shadow: 0 0 3px rgba(246, 196, 72, 0.6); }
-.slots-n { color: #f6c448; font-weight: 600; }
-.facts .stats { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; color: #e9e4f0; font-size: 12px; }
-.facts .desc { color: #c9c1d6; font-size: 12px; line-height: 1.45; }
-.facts .stats + .desc { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-.desc .dh { margin-top: 5px; color: #f6c448; font-weight: 600; }
-.desc .dh:first-child { margin-top: 0; }
 
 /* ---- 清单浮窗：和面板分开，按住标题栏拖；收起时只剩标题栏 ---- */
 .plan-float { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; width: 354px; max-height: 80vh; }
@@ -110,9 +94,8 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 .section-title.sub { margin-top: 10px; }
 .st-note { margin-left: 8px; color: #6f6780; }
 
-/* 物品图原图 88×64，纪念品 64×64（.sq） */
-.ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp, .ic-mini { display: block; flex: none; border-radius: 3px; object-fit: cover; }
-.noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
+/* 物品图原图 88×64，纪念品 64×64（.sq）；配方卡片里的图标在 itemcard.css */
+.ic-cell, .ic-chip, .ic-pb, .ic-grp, .ic-mini { display: block; flex: none; border-radius: 3px; object-fit: cover; }
 
 /* ---- 图标格子：只标选中的那件（金框）；有没有看清单 ---- */
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
@@ -134,71 +117,6 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 @media (max-height: 940px) {
   .grid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
 }
-/* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
-.detail { padding: 6px 0 0; }
-.tree { display: flex; justify-content: center; }
-.troot { display: flex; flex-direction: column; align-items: center; }
-
-.tbox { display: flex; flex-direction: column; align-items: center; width: 62px; text-align: center; }
-.tic { position: relative; display: block; padding: 1px; border: 1px solid transparent; border-radius: 4px; }
-.ic-root { width: 66px; height: 48px; }
-.ic-node { width: 46px; height: 33px; }
-.tbox .tic .sq { width: 33px; height: 33px; }
-.tn {
-  display: -webkit-box;
-  margin-top: 2px;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  /* 两行时两行一样长，不会剩一个字掉到第二行（Eul的神圣法 / 杖） */
-  text-wrap: balance;
-  color: #cfc6dc;
-  font-size: 11px;
-  line-height: 1.25;
-}
-.tc { color: #b59a52; font-size: 10px; font-variant-numeric: tabular-nums; }
-
-.tbox.root { width: 110px; }
-.tbox.root .tn { font-size: 13px; font-weight: 600; color: #f3ecd9; }
-.tbox.root .tc { color: #f6c448; font-size: 12px; }
-/* 配方只画怎么配，不标有没有（看清单卡片） */
-
-/* 连线：父节点往下一竖，兄弟之间一横，再各自往下一竖 */
-.kids { position: relative; display: flex; justify-content: center; padding-top: 8px; }
-.kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 8px; border-left: 1px solid var(--line); }
-.tnode { position: relative; display: flex; flex-direction: column; align-items: center; padding: 8px 2px 0; }
-.tnode::before, .tnode::after { content: ""; position: absolute; top: 0; width: 50%; height: 8px; border-top: 1px solid var(--line); }
-.tnode::before { right: 50%; }
-.tnode::after { left: 50%; border-left: 1px solid var(--line); }
-.tnode:first-child::before, .tnode:last-child::after { border-top: 0; }
-.tnode:only-child::before { display: none; }
-
-/* 还能再拆的配件：平时不标，鼠标移上去发亮，点一下钻进去 */
-button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.tbox.open .tic { transition: border-color 120ms, box-shadow 120ms; }
-.tbox.open:hover .tic { border-color: #f6c448; box-shadow: 0 0 6px rgba(246, 196, 72, 0.55); }
-.tbox.open:hover .tn { color: #f6c448; }
-.tbox.scroll .tn { color: #c9b77a; }
-
-/* 几种配法任选一种。一行放得下就一行，放不下（.stack）就一种一行、"或"夹在中间；别的配件和卷轴不缩 */
-.tnode:has(> .choice) { min-width: 0; }
-.choice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 3px 2px;
-  border: 1px dashed rgba(255, 255, 255, 0.22);
-  border-radius: 6px;
-}
-.opt { display: flex; gap: 2px; padding: 3px 1px 2px; border-radius: 5px; }
-.alt { display: flex; }
-.or { align-self: center; padding: 0 3px 14px; color: #8d8399; font-size: 11px; }
-.choice.stack { flex-direction: column; flex-wrap: nowrap; align-items: center; }
-.choice.stack .alt { flex-direction: column; align-items: center; }
-.choice.stack .or { padding: 0 0 1px; line-height: 13px; }
-
 /* 配方卡片右上角关掉（×），左上角加入清单（满了变灰）。路径（往下点过时）和按钮在同一行，两边让出一样宽，保持居中 */
 .card-close {
   position: absolute;
@@ -292,23 +210,3 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 }
 
 
-/* 往下点过时的路径：前面的能点回去 */
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; margin-bottom: 8px; font-size: 11px; }
-.crumb { padding: 1px 5px; border: 0; border-radius: 4px; background: none; color: #c9b77a; font: inherit; cursor: pointer; }
-.crumb:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
-.crumb.cur { color: #e9e4f0; cursor: default; }
-.crumb-sep { color: #6f6680; }
-
-/* 池子里没有、配件凑齐自动合成的：配方下面一行说明 */
-.combo-note { margin: 8px 0 0; color: #9a90aa; font-size: 11px; text-align: center; }
-
-/* 能合成 */
-/* 左边"能合成"，右边一件件往后排，放不下折行时和第一件对齐 */
-.uses { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
-.uses-label { flex: none; color: #9a90aa; font-size: 11px; line-height: 21px; }
-.uses-list { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
-/* 点一件就换成看那件：和上面的路径一样，鼠标移上去变金色 */
-.use { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 3px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
-.use:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
-.ic-sm { width: 24px; height: 17px; border-radius: 2px; }
-.ic-sm.sq { width: 17px; height: 17px; }
