@@ -100,7 +100,6 @@ body.maximized .win-btn .i-restore { display: block; }
 .desk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-.tb-count { margin-left: auto; color: var(--muted); font-size: 12px; }
 
 .search {
   width: 200px;
@@ -212,7 +211,6 @@ body.maximized .win-btn .i-restore { display: block; }
 
 .group { margin-top: 12px; }
 .group h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-.group h3 .count { color: var(--accent); }
 .group h3 .note { color: var(--muted); font-size: 12px; font-weight: 400; }
 
 /* 一格一件：图标、名字（最多两行）、价格 */
@@ -286,8 +284,6 @@ body.maximized .win-btn .i-restore { display: block; }
 }
 .seg button:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
 .seg button.active { color: var(--text); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-.seg-n { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.seg button.active .seg-n { color: var(--accent); }
 /* 不分英雄的几类：选英雄的按钮淡一点，还能点（换的英雄留给另外两类） */
 .hero-pick.idle .hero-btn { opacity: 0.45; }
 
@@ -310,15 +306,22 @@ body.maximized .win-btn .i-restore { display: block; }
 
 .aug-sec { margin-top: 14px; }
 .aug-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-.aug-sec h3 .count { color: var(--accent); }
 .sec-hero { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 2px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .sec-hero img { width: 44px; height: 24px; border-radius: 3px; object-fit: cover; }
 .sec-hero:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 
 .aug-cols { columns: 430px auto; column-gap: 12px; }
-/* 奇遇的卡片内容短，窄一些、按格子排（分栏会把卡片挤在左边几栏），宽窗口一排放得下六个 NPC */
-.ev-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); align-items: start; gap: 12px; columns: auto; }
-.ev-cols .acard { margin: 0; }
+/* 卡片少的几类（物品、奇遇、镶孔工具）按格子排：分栏会把几张卡挤在左边几栏、右边空着。
+   --min 是卡片最窄多宽；奇遇的内容短，窄一些，宽窗口一排放得下六个 NPC */
+.aug-grid {
+  --min: 380px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--min), 100%), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.aug-grid .acard { margin: 0; }
+.aug-grid.narrow { --min: 270px; }
 .acard {
   display: inline-block; /* 和 break-inside 一起，一张卡不会被拆到两栏 */
   width: 100%;
@@ -334,7 +337,6 @@ body.maximized .win-btn .i-restore { display: block; }
 .ac-h.plain { display: flex; }
 .ac-t { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ac-n { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ac-t .count { color: var(--accent); font-size: 12px; }
 .ac-ic { flex: none; width: 30px; height: 30px; border-radius: 4px; object-fit: cover; }
 .ac-ic.wide { width: 41px; }
 .ac-ic.noimg { display: inline-block; background: var(--line); }
@@ -364,6 +366,5 @@ body.maximized .win-btn .i-restore { display: block; }
 .ev-n { font-size: 13px; font-weight: 600; }
 .ev-l { color: var(--ok); font-size: 12.5px; white-space: nowrap; }
 .ev-l.neg { color: var(--bad); }
-.ev-k { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
 .ev-grid { display: grid; grid-template-columns: max-content auto; gap: 1px 14px; }
 .ev-or { margin: 0 6px; color: var(--muted); font-size: 12px; }

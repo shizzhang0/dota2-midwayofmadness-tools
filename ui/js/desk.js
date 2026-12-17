@@ -260,15 +260,15 @@ function renderList() {
   const m = model();
   const term = query[state.page].trim().toLowerCase();
   const match = (id) => !term || name(id).toLowerCase().includes(term);
-  let total = 0;
+  let any = false;
   const blocks = m.groups.map((g) => {
     const ids = g.ids.filter(match);
-    total += ids.length;
+    if (ids.length) any = true;
     if (!ids.length) return null;
     return el(
       "section",
       { class: "group" },
-      el("h3", {}, g.title, el("span", { class: "count", text: String(ids.length) }), g.note ? el("span", { class: "note", text: g.note }) : null),
+      el("h3", {}, g.title, g.note ? el("span", { class: "note", text: g.note }) : null),
       el("div", { class: "dgrid" }, ids.map(cell)),
     );
   });
@@ -276,7 +276,7 @@ function renderList() {
   // replaceChildren 会把 null 当成文字"null"，先滤掉
   const nodes = [
     ...blocks,
-    total ? null : el("p", { class: "empty", text: term ? `没有名字里带"${query[state.page].trim()}"的` : "没有" }),
+    any ? null : el("p", { class: "empty", text: term ? `没有名字里带"${query[state.page].trim()}"的` : "没有" }),
     el("p", {
       class: "hint",
       text:
@@ -285,7 +285,6 @@ function renderList() {
     }),
   ];
   $("list").replaceChildren(...nodes.filter(Boolean));
-  $("tb-count").textContent = `${total} 件`;
 }
 
 function cell(id) {
@@ -435,12 +434,11 @@ function setAugTab(tab) {
   $("augs").scrollTop = 0;
 }
 
-/** 上面一排分类（每类后面是筛完剩几条），下面画当前这类 */
+/** 上面一排分类，下面画当前这类；这页不写条数 */
 function renderAugs() {
   const box = $("augs");
   if (!aug || aug instanceof Error) {
     $("aug-tabs").replaceChildren();
-    $("tb-count").textContent = "";
     box.replaceChildren(el("p", { class: "empty", text: aug ? `强化数据读不出来：${aug}` : "读取中…" }));
     return;
   }
@@ -467,7 +465,6 @@ function renderAugs() {
           onclick: () => setAugTab(key),
         },
         label,
-        el("span", { class: "seg-n", text: String(models[key].count) }),
       ),
     ),
   );
@@ -476,7 +473,6 @@ function renderAugs() {
   $("hero-pick").classList.toggle("idle", !byHero);
   $("hero-pick").title = byHero ? "" : "这一类不分英雄";
   $("search").placeholder = AUG_SEARCH[tab] || "搜名字或效果";
-  $("tb-count").textContent = `${models[tab].count} 条`;
 
   const term = query.augments.trim();
   const s = data.source;
