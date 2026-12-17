@@ -219,34 +219,72 @@ function eldritchView(ctx, list) {
 
 /** 奇遇：只有一档，照游戏里的说明一行一项；按哪个 NPC 给的分卡 */
 function eventView(list) {
+  // 按 NPC 分卡片；同一个 NPC 同名的几条（斯小拉的深潜：哪项属性加、哪项减，6 种）合成一条
   const byNpc = new Map();
   for (const x of list) {
     const k = x.npc || "其它";
-    if (!byNpc.has(k)) byNpc.set(k, []);
-    byNpc.get(k).push(x);
+    if (!byNpc.has(k)) byNpc.set(k, new Map());
+    const byName = byNpc.get(k);
+    if (!byName.has(x.name)) byName.set(x.name, []);
+    byName.get(x.name).push(x);
   }
   return [
     el("p", { class: "aug-intro", text: "活动里的 NPC 给的强化，只有一档。" }),
     el(
       "div",
-      { class: "aug-cols" },
-      [...byNpc].map(([npc, xs]) =>
+      { class: "aug-cols ev-cols" },
+      [...byNpc].map(([npc, byName]) =>
         el(
           "div",
           { class: "acard" },
-          el("div", { class: "ac-h plain" }, el("span", { class: "ac-t" }, el("span", { class: "ac-n", text: npc }), el("span", { class: "count", text: String(xs.length) }))),
-          xs.map((x) =>
-            el(
-              "div",
-              { class: "ev" },
-              x.icon ? el("img", { class: "ev-ic", src: `img/${x.icon}`, alt: "" }) : el("span", { class: "ev-ic" }),
-              el("div", { class: "ev-b" }, el("div", { class: "ev-n", text: x.name }), x.lines.map((l) => el("div", { class: `ev-l${l.startsWith("-") ? " neg" : ""}`, text: l }))),
-            ),
+          el(
+            "div",
+            { class: "ac-h plain" },
+            el("span", { class: "ac-t" }, el("span", { class: "ac-n", text: npc }), el("span", { class: "count", text: String([...byName.values()].flat().length) })),
           ),
+          [...byName.values()].map(eventRow),
         ),
       ),
     ),
   ];
+}
+
+/** 一条奇遇；xs 是同名的几种，只有一种就照写，几种就按第一项分行："+30 力量  -20 敏捷 或 -20 智力" */
+function eventRow(xs) {
+  const x = xs[0];
+  const line = (l) => el("span", { class: `ev-l${l.startsWith("-") ? " neg" : ""}`, text: l });
+  let body;
+  if (xs.length === 1) body = x.lines.map((l) => el("div", {}, line(l)));
+  else {
+    const byFirst = new Map();
+    for (const v of xs) {
+      if (!byFirst.has(v.lines[0])) byFirst.set(v.lines[0], []);
+      byFirst.get(v.lines[0]).push(v.lines.slice(1));
+    }
+    body = el(
+      "div",
+      { class: "ev-grid" },
+      [...byFirst].map(([first, rests]) => [
+        line(first),
+        el(
+          "span",
+          {},
+          rests.map((rest, i) => [i ? el("span", { class: "ev-or", text: "或" }) : null, rest.map((l, j) => [j ? "，" : null, line(l)])]),
+        ),
+      ]),
+    );
+  }
+  return el(
+    "div",
+    { class: "ev" },
+    x.icon ? el("img", { class: "ev-ic", src: `img/${x.icon}`, alt: "" }) : el("span", { class: "ev-ic" }),
+    el(
+      "div",
+      { class: "ev-b" },
+      el("div", { class: "ev-n" }, x.name, xs.length > 1 ? el("span", { class: "ev-k", text: `${xs.length} 种` }) : null),
+      body,
+    ),
+  );
 }
 
 function toolView(list) {
