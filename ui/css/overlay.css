@@ -240,8 +240,6 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
   text-align: center;
 }
 
-/* 只能从限时特惠换出来的那几件：图片右上角的折扣角标（ui/img/offer.svg，导出脚本从活动图标生成） */
-.offer-badge { position: absolute; top: -8px; right: -9px; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); cursor: help; }
 
 /* 往下点过时的路径：前面的能点回去 */
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; margin-bottom: 8px; font-size: 11px; }
