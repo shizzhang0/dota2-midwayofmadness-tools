@@ -143,14 +143,18 @@ def closure(roots, recipes):
 
 
 def item_cost(item, defs, recipes, memo={}):
+    """价格。能合成的按配件加卷轴的合计（第一种配法，几种配法的合计都一样），往下每层也这么算；
+    合不成的按物品定义里的 ItemCost。
+
+    有 6 件的 ItemCost 和合计对不上（深渊便鞋写 5800、合计 5700，亲王短刀写 4700、合计 4975 等），
+    按合计：配装、配方里配件和卷轴的价钱都是按这个拆出来的，顶上的价格要和它们加起来一样；
+    midwaymadness.org 也按合计"""
     if item not in memo:
         memo[item] = 0  # 防环
         own = int(defs.get(item, {}).get("ItemCost") or 0)
         r = recipes.get(item)
-        if own or not r:
-            memo[item] = own
-        else:
-            memo[item] = sum(item_cost(c, defs, recipes) for c in r["routes"][0]) + r["scroll"]
+        total = sum(item_cost(c, defs, recipes) for c in r["routes"][0]) + r["scroll"] if r else 0
+        memo[item] = total or own
     return memo[item]
 
 

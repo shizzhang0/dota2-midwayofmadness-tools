@@ -5256,7 +5256,7 @@
   },
   "item_dc_keen_optic": {
    "name": "基恩镜片",
-   "cost": 600,
+   "cost": 515,
    "recipe": [
     [
      "item_sobi_mask",
@@ -5315,7 +5315,7 @@
   },
   "item_dc_paladin_sword": {
    "name": "骑士剑",
-   "cost": 4950,
+   "cost": 4850,
    "recipe": [
     [
      "item_sange",
@@ -5356,7 +5356,7 @@
   },
   "item_dc_princes_knife": {
    "name": "亲王短刀",
-   "cost": 4700,
+   "cost": 4975,
    "recipe": [
     [
      "item_falcon_blade",
@@ -5415,7 +5415,7 @@
   },
   "item_dc_telescope": {
    "name": "望远镜",
-   "cost": 5675,
+   "cost": 5415,
    "recipe": [
     [
      "item_dc_keen_optic",
@@ -6402,7 +6402,7 @@
   },
   "item_slippers_of_the_abyss": {
    "name": "深渊便鞋",
-   "cost": 5800,
+   "cost": 5700,
    "recipe": [
     [
      "item_phase_boots",
@@ -6638,7 +6638,7 @@
   },
   "item_wand_of_the_brine": {
    "name": "苍洋魔杖",
-   "cost": 5500,
+   "cost": 5400,
    "recipe": [
     [
      "item_mystic_staff",

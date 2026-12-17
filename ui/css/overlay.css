@@ -87,10 +87,10 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .section-title.sub { margin-top: 10px; }
 
 /* 物品图原图 88×64，纪念品 64×64（.sq） */
-.ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb { display: block; flex: none; border-radius: 3px; object-fit: cover; }
+.ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp { display: block; flex: none; border-radius: 3px; object-fit: cover; }
 .noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
 
-/* ---- 图标格子：已合成的绿框打勾，有一部分配件的角上绿点，选中的金框 ---- */
+/* ---- 图标格子：只标选中的那件（金框）；有没有看配装 ---- */
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .cell {
   position: relative;
@@ -104,35 +104,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .cell.sq .ic-cell { aspect-ratio: 1; }
 .cell:hover { border-color: rgba(246, 196, 72, 0.6); }
 .cell.sel { border-color: #f6c448; box-shadow: 0 0 0 1px #f6c448; }
-.cell.own { border-color: var(--own); }
-.cell.own.sel { box-shadow: 0 0 0 1px #f6c448; border-color: #f6c448; }
-.cell.own::after {
-  content: "✓";
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--own);
-  color: #10261a;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 13px;
-  text-align: center;
-}
-.cell.part::after {
-  content: "";
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--own);
-  box-shadow: 0 0 0 2px rgba(21, 17, 28, 0.92);
-}
-
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
 .detail { padding: 6px 0 0; }
 .tree { display: flex; justify-content: center; }
@@ -217,8 +188,8 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .add-plan:disabled { border-color: rgba(255, 255, 255, 0.15); background: none; color: #7d7390; cursor: default; }
 .detail:has(> .add-plan) .crumbs { padding: 0 84px; }
 
-/* ---- 配装卡片：每件一块，下面一件配件一个小块：只画图标、下面写单价（最多 9 块，一行放得下）；
-   已有的绿框打勾写"已有"（和格子一样），卷轴每件合成一块 ---- */
+/* ---- 配装卡片：每件一块，按中间件分组：名字那行放它直接要的和它自己的卷轴，下面每个中间件一行；
+   一件配件一个小块：只画图标、下面写单价；已有的绿框打勾写"已有"（和格子一样） ---- */
 .plan-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .plan-title { color: #f6c448; font-size: 12px; font-weight: 600; }
 .plan-n { flex: 1; color: #9a90aa; font-size: 11px; }
@@ -227,9 +198,16 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .plan-clear:hover, .pb-x:hover { color: #f6c448; }
 .pb { padding: 5px 0 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .pb-head { display: flex; align-items: center; gap: 6px; }
+.pb-head .chips { flex: 1; min-width: 0; margin-top: 0; }
+.pb-head .pb-x { align-self: flex-start; margin-left: auto; }
 .ic-pb { width: 30px; height: 22px; }
-.pb-name { flex: 1; overflow: hidden; color: #f3ecd9; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.pb-done { color: var(--own); font-size: 12px; }
+.pb-name { flex: none; max-width: 96px; overflow: hidden; color: #f3ecd9; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.pb-done { flex: 1; color: var(--own); font-size: 12px; }
+.grp { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.grp .chips { flex: 1; min-width: 0; margin-top: 0; }
+.grp-l { flex: none; display: flex; align-items: center; gap: 3px; min-width: 74px; padding-left: 8px; color: #cfc6dc; font-size: 11px; white-space: nowrap; }
+.grp-l::before { content: "↳"; color: #8d8399; }
+.ic-grp { width: 22px; height: 16px; }
 .pb-x { font-size: 15px; line-height: 1; }
 .chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .chip {
