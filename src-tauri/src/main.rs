@@ -5,6 +5,7 @@ mod gsi;
 mod gsicfg;
 mod hittest;
 mod log;
+mod winicon;
 
 use tauri::{Manager, WindowEvent};
 
@@ -25,6 +26,10 @@ fn main() {
         .setup(|app| {
             log::init(app.handle()); // 必须最先，否则其他模块的启动日志会丢
             logf!(Level::Info, "[app] 启动 v{}", env!("CARGO_PKG_VERSION"));
+
+            if let Some(main) = app.get_webview_window("main") {
+                winicon::apply(&main);
+            }
 
             // 覆盖层铺满主显示器、先整窗鼠标穿透；只有小图标和面板吃鼠标，由 hittest.rs 按鼠标位置切。
             // 内容由前端按"Dota 在前台 + 在迷乱奇境对局里"决定显不显示
