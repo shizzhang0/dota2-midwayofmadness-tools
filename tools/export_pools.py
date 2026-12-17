@@ -338,6 +338,20 @@ def export_icons(game, items_out, heroes, defs, img_dir):
     return len(written), missing
 
 
+def event_aliases(defs, loc):
+    """本体 → 活动版：活动物品 item_dc_X 和本体 item_X 同名（宽容之靴、静谧之鞋、臂甲…）时，这个模式里用的是活动版。
+
+    池子基本都直接写活动版；只有宽容之靴、静谧之鞋两对两边都会出现：特惠池写本体宽容之靴，
+    本体静谧之鞋和活动版配件一样、会被算成"能凑出来"。都换成活动版，一件东西只列一次，名字不写“活动版”。"""
+    name = lambda i: loc.get(f"dota_tooltip_ability_{i}")
+    out = {}
+    for it in defs:
+        base = "item_" + it[len("item_dc_"):] if it.startswith("item_dc_") else None
+        if base in defs and name(it) and name(it) == name(base):
+            out[base] = it
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dota", help="dota 2 beta 目录，默认从 Steam 的库列表里找")
@@ -349,7 +363,14 @@ def main():
     game = Game(args.dota or find_dota())
     loc = load_strings(game)
     defs = load_items(game)
-    recipes = load_recipes(defs)
+    alias = event_aliases(defs, loc)
+    to_event = lambda ids: [alias.get(i, i) for i in ids]
+    # 配方：本体的不要（活动版有自己的），配件里的本体换成活动版
+    recipes = {
+        res: {**r, "routes": [to_event(route) for route in r["routes"]]}
+        for res, r in load_recipes(defs).items()
+        if res not in alias
+    }
 
     pools = game.vdata("scripts/dark_carnival_game_mode_item_pool.vdata_c")
     modes = {k: v for k, v in game.vdata("scripts/dark_carnival_game_mode.vdata_c").items()
@@ -357,10 +378,13 @@ def main():
     if len(modes) != 1:
         sys.exit(f"游戏模式定义不止一个，脚本得改：{list(modes)}")
     mode_name, mode = next(iter(modes.items()))
-    offer = mode["m_LimitedTimeOfferItems"]["m_vecItemNames"]
-    upgrades = {base: u["m_mapHeroToUpgrade"] for base, u in mode["m_mapLimitedTimeOfferUpgrades"].items()}
+    offer = to_event(mode["m_LimitedTimeOfferItems"]["m_vecItemNames"])
+    upgrades = {
+        alias.get(base, base): {hero: alias.get(up, up) for hero, up in u["m_mapHeroToUpgrade"].items()}
+        for base, u in mode["m_mapLimitedTimeOfferUpgrades"].items()
+    }
 
-    lists = lambda h, k: list((h.get(k) or {}).get("m_vecItemNames", []))
+    lists = lambda h, k: to_event((h.get(k) or {}).get("m_vecItemNames", []))
     raw_heroes = [h for h in pools.values() if isinstance(h, dict) and "m_sHeroName" in h]
 
     souvenir_heroes = {}
@@ -430,8 +454,7 @@ def main():
             entry["desc"] = desc
         items_out[it] = entry
 
-    # 重名的分开：活动版（item_dc_宽容之靴 和本体 item_宽容之靴）加"活动版"，
-    # 剩下的是等级链（达贡 1~5、死灵书 1~3），加等级
+    # 重名的是等级链（达贡 1~5、死灵书 1~3），加等级。活动版和本体同名的上面已经换成活动版，不会同时出现
     by_name = {}
     for it, e in items_out.items():
         by_name.setdefault(e["name"], []).append(it)
@@ -439,13 +462,8 @@ def main():
         if len(ids) < 2:
             continue
         for it in ids:
-            if it.startswith("item_dc_") and "item_" + it[len("item_dc_"):] in ids:
-                items_out[it]["name"] = f"{name}（活动版）"
-        rest = [it for it in ids if items_out[it]["name"] == name]
-        if len(rest) > 1:
-            for it in rest:
-                lvl = defs.get(it, {}).get("ItemBaseLevel") or (re.search(r"_(\d)$", it) or [None, "1"])[1]
-                items_out[it]["name"] = f"{name} {lvl}"
+            lvl = defs.get(it, {}).get("ItemBaseLevel") or (re.search(r"_(\d)$", it) or [None, "1"])[1]
+            items_out[it]["name"] = f"{name} {lvl}"
 
     n_icons, no_icon = export_icons(game, items_out, heroes, defs, Path(args.img))
 
