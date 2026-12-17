@@ -53,7 +53,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 .panel-main { display: flex; flex-direction: column; width: 470px; max-height: 80vh; }
-/* 配方卡片、配装卡片上下叠在一列，各自只有内容那么高；太高时配装卡片自己滚，配方不动。
+/* 配方卡片、清单卡片上下叠在一列，各自只有内容那么高；太高时清单卡片自己滚，配方不动。
    配方里一行最多 5 格（狂战斧：坚韧球、阔剑、阔剑、压制之刃、卷轴），内容宽 340 */
 .panel-col { display: flex; flex-direction: column; gap: 6px; width: 354px; max-height: 80vh; }
 .panel-side, .panel-plan { box-sizing: border-box; width: 100%; overflow: auto; }
@@ -90,7 +90,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp { display: block; flex: none; border-radius: 3px; object-fit: cover; }
 .noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
 
-/* ---- 图标格子：只标选中的那件（金框）；有没有看配装 ---- */
+/* ---- 图标格子：只标选中的那件（金框）；有没有看清单 ---- */
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .cell {
   position: relative;
@@ -129,7 +129,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .tbox.root { width: 110px; }
 .tbox.root .tn { font-size: 13px; font-weight: 600; color: #f3ecd9; }
 .tbox.root .tc { color: #f6c448; font-size: 12px; }
-/* 配方只画怎么配，不标有没有（看配装卡片） */
+/* 配方只画怎么配，不标有没有（看清单卡片） */
 
 /* 连线：父节点往下一竖，兄弟之间一横，再各自往下一竖 */
 .kids { position: relative; display: flex; justify-content: center; padding-top: 8px; }
@@ -167,7 +167,7 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .choice.stack .alt { flex-direction: column; align-items: center; }
 .choice.stack .or { padding: 0 0 1px; line-height: 13px; }
 
-/* 配方卡片右上角：放进配装 / 拿出来。路径（往下点过时）两边让出按钮的位置，保持居中 */
+/* 配方卡片右上角：加入清单（满了变灰）。路径（往下点过时）两边让出按钮的位置，保持居中 */
 .add-plan {
   position: absolute;
   top: 6px;
@@ -183,12 +183,10 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
   cursor: pointer;
 }
 .add-plan:hover { background: rgba(246, 196, 72, 0.2); }
-.add-plan.in { border-color: rgba(95, 211, 138, 0.55); background: rgba(95, 211, 138, 0.1); color: var(--own); }
-.add-plan.in:hover { background: rgba(95, 211, 138, 0.18); }
 .add-plan:disabled { border-color: rgba(255, 255, 255, 0.15); background: none; color: #7d7390; cursor: default; }
-.detail:has(> .add-plan) .crumbs { padding: 0 84px; }
+.detail:has(> .add-plan) .crumbs { padding: 0 88px; }
 
-/* ---- 配装卡片：每件一块，按中间件分组：名字那行放它直接要的和它自己的卷轴，下面每个中间件一行；
+/* ---- 清单卡片：每件一块，按中间件分组：名字那行放它直接要的和它自己的卷轴，下面每个中间件一行；
    一件配件一个小块：只画图标、下面写单价；已有的绿框打勾写"已有"（和格子一样） ---- */
 .plan-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
 .plan-title { color: #f6c448; font-size: 12px; font-weight: 600; }
