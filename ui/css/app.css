@@ -99,7 +99,7 @@ body.maximized .win-btn .i-restore { display: block; }
 /* ---- 装备、纪念品两页：上面一排工具，左边格子、右边卡片，各自滚 ---- */
 .desk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-.toolbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .tb-count { margin-left: auto; color: var(--muted); font-size: 12px; }
 
 .search {
@@ -268,6 +268,96 @@ body.maximized .win-btn .i-restore { display: block; }
 .wh-hero.active { border-color: var(--accent); }
 .wh-all { color: var(--ok); font-size: 12px; line-height: 24px; }
 
-.soon { margin: 20px 16px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.soon h2 { margin: 0 0 6px; color: var(--accent); font-size: 14px; }
-.soon p { margin: 0; color: var(--muted); font-size: 13px; }
+/* ---- 强化词条：上面一组分类按钮，下面一个技能（一件纪念品）一张卡，按窗口宽度排成几栏 ---- */
+.seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.seg button {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.seg button:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.seg button.active { color: var(--text); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.seg-n { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.seg button.active .seg-n { color: var(--accent); }
+/* 不分英雄的几类：选英雄的按钮淡一点，还能点（换的英雄留给另外两类） */
+.hero-pick.idle .hero-btn { opacity: 0.45; }
+
+/* 四档的颜色和游戏里强化的底色一样：普通绿、罕见蓝、稀有紫、传说金 */
+.t0 { --tier: #62d46c; }
+.t1 { --tier: #5aa4f7; }
+.t2 { --tier: #c784f8; }
+.t3 { --tier: #f6c448; }
+
+.augs { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.augs::-webkit-scrollbar { width: 8px; }
+.augs::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
+
+.aug-legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 12px 0 10px; color: var(--muted); font-size: 12px; }
+.aug-legend .lg b { margin-right: 4px; color: var(--tier); font-weight: 600; }
+.lg-c { font-variant-numeric: tabular-nums; }
+.lg-note { flex-basis: 100%; }
+@media (min-width: 1100px) { .lg-note { flex-basis: auto; } }
+.aug-intro { max-width: 720px; margin: 12px 0 10px; color: #cfc6dc; font-size: 13px; line-height: 1.6; }
+
+.aug-sec { margin-top: 14px; }
+.aug-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.aug-sec h3 .count { color: var(--accent); }
+.sec-hero { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 2px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.sec-hero img { width: 44px; height: 24px; border-radius: 3px; object-fit: cover; }
+.sec-hero:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+
+.aug-cols { columns: 430px auto; column-gap: 12px; }
+.acard {
+  display: inline-block; /* 和 break-inside 一起，一张卡不会被拆到两栏 */
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 6px 10px 6px;
+  break-inside: avoid;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.ac-h, .aug-line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 46px); align-items: center; column-gap: 4px; }
+.ac-h { padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.ac-h.plain { display: flex; }
+.ac-t { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ac-n { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ac-t .count { color: var(--accent); font-size: 12px; }
+.ac-ic { flex: none; width: 30px; height: 30px; border-radius: 4px; object-fit: cover; }
+.ac-ic.wide { width: 41px; }
+.ac-ic.noimg { display: inline-block; background: var(--line); }
+.ac-ic-wrap { position: relative; flex: none; display: block; }
+.ac-hero { position: absolute; right: -8px; bottom: -3px; width: 24px; height: 14px; border: 1px solid var(--panel); border-radius: 2px; object-fit: cover; }
+.th { color: var(--tier); font-size: 11px; text-align: right; }
+
+.aug { padding: 3px 0; }
+.aug + .aug { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.aug-line { min-height: 22px; }
+.al { min-width: 0; color: #cfc6dc; font-size: 12.5px; line-height: 1.35; }
+.tv { color: var(--tier); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tv.zero { color: rgba(255, 255, 255, 0.2); }
+.aug-note, .ac-note { margin: 1px 0 2px; color: var(--muted); font-size: 11.5px; }
+.ac-desc { margin: 6px 0 2px; color: #cfc6dc; font-size: 12.5px; line-height: 1.5; white-space: pre-line; }
+
+.tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid; border-radius: 3px; font-size: 10.5px; line-height: 15px; vertical-align: 1px; white-space: nowrap; cursor: help; }
+.tag.scepter { color: #7cc0ff; border-color: color-mix(in srgb, #7cc0ff 45%, transparent); }
+.tag.shard { color: #9fe3ff; border-color: color-mix(in srgb, #9fe3ff 45%, transparent); }
+.tag.nodrop { color: var(--muted); border-color: var(--line); }
+.tag.offer { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+
+/* 奇遇：图标、名字，下面一行一项（减的那项红一点） */
+.ev { display: flex; gap: 10px; padding: 6px 0 4px; }
+.ev + .ev { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.ev-ic { flex: none; width: 30px; height: 30px; border-radius: 4px; background: var(--bg); object-fit: contain; }
+.ev-n { font-size: 13px; font-weight: 600; }
+.ev-l { color: var(--ok); font-size: 12.5px; }
+.ev-l.neg { color: var(--bad); }

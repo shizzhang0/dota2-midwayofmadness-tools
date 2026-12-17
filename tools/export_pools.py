@@ -2,6 +2,7 @@
 
 用法：
   python tools/export_pools.py                       自动找 Dota 安装目录，写到 ui/data/hero-pools.json
+                                                     和 ui/data/augments.json（强化词条，见 export_augments.py）
   python tools/export_pools.py --dota "D:/SteamLibrary/steamapps/common/dota 2 beta"
   python tools/export_pools.py --out 别的路径.json
 
@@ -29,6 +30,7 @@ import re
 import sys
 from pathlib import Path
 
+from export_augments import export_augments
 from gamedata import kv1, kv3, vtex
 from gamedata.vpk import Vpk
 
@@ -339,7 +341,7 @@ def export_icons(game, items_out, heroes, defs, img_dir):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dota", help="dota 2 beta 目录，默认从 Steam 的库列表里找")
-    ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--out", default=str(DEFAULT_OUT), help="池子 JSON；强化词条写在同一个目录的 augments.json")
     ap.add_argument("--img", default=str(IMG_DIR), help="图标目录，默认 ui/img")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -467,6 +469,11 @@ def main():
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
+    augments, aug_report = export_augments(game, loc, defs, heroes, mode, Path(args.img))
+    aug_path = out_path.with_name("augments.json")
+    aug_path.write_text(json.dumps({"source": out["source"], **augments}, ensure_ascii=False, indent=1) + "\n",
+                        encoding="utf-8", newline="\n")
+
     print(f"Dota {out['source']['dotaVersion']}（{out['source']['versionDate']}），模式 {mode_name}")
     print(f"{len(heroes)} 个英雄，{len(items_out)} 件物品 → {out_path}（{out_path.stat().st_size // 1024} KB）")
     for hero, h in heroes.items():
@@ -483,6 +490,9 @@ def main():
     unfilled = [i for i, e in items_out.items() if "?" in e.get("desc", "")]
     if unfilled:
         print(f"描述里有数值没填上的 {len(unfilled)} 件：{unfilled[:10]}")
+    print(f"{aug_report[0]} → {aug_path}（{aug_path.stat().st_size // 1024} KB）")
+    for line in aug_report[1:]:
+        print(line)
 
 
 if __name__ == "__main__":

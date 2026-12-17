@@ -34,7 +34,8 @@
   <p class="notice" id="notice" hidden></p>
 
   <main class="desk">
-    <!-- 装备、纪念品两页：上面选英雄、搜索，左边按组列格子，右边点中那件的卡片 -->
+    <!-- 三页共用上面一排：选英雄、搜索（强化词条页还有一组分类按钮）。装备、纪念品：左边按组列格子，右边点中那件的卡片；
+         强化词条：一个技能（一件纪念品）一张卡，排成几栏 -->
     <div class="toolbar" id="toolbar">
       <div class="hero-pick" id="hero-pick">
         <button type="button" class="hero-btn" id="hero-btn" aria-haspopup="true" aria-expanded="false"></button>
@@ -42,16 +43,14 @@
         <div class="hero-pop" id="hero-pop" hidden></div>
       </div>
       <input type="search" class="search" id="search" spellcheck="false" autocomplete="off">
+      <div class="seg" id="aug-tabs" role="tablist" aria-label="强化分类" hidden></div>
       <span class="tb-count" id="tb-count"></span>
     </div>
     <div class="browse" id="browse">
       <div class="list" id="list"></div>
       <aside class="side" id="side"></aside>
     </div>
-    <section class="soon" id="soon" hidden>
-      <h2>强化词条</h2>
-      <p>还在做：从游戏文件读出英雄技能强化、纪念品强化（每条四档数值），下一版加上。</p>
-    </section>
+    <div class="augs" id="augs" hidden></div>
   </main>
 </body>
 </html>
