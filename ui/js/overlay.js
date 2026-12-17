@@ -13,11 +13,12 @@
  *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
  *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
  *  "有没有"只在清单里标，格子和配方都不标。
- *  限时特惠也可能刷出的挂折扣角标；只能从特惠拿到的不放：公共池里格子没有的不是本英雄的东西；本英雄专属的整件
- *  （斧王的原力鞋、望远镜这种）刷不刷得出来看运气、只能整件买，拆出来的配件（原力法杖、以太透镜）也买不到。
+ *  限时特惠也可能刷出的挂折扣角标；只能从特惠拿到的（公共池里本英雄买不到、凑不出的，本英雄换成的专属整件，
+ *  比如斧王的原力鞋）放在最后一组"限时特惠"：刷不刷得出来看运气、只能整件买，所以点开不画配方、不能加入清单。
+ *  它们拆出来的配件（原力鞋里的原力法杖、望远镜里的以太透镜）买不到，不放。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
-import { loadPools, isEventMap, ownedItems, buildTree, intermediatesOf, itemIcon, heroIcon } from "./pooldata.js";
+import { loadPools, isEventMap, ownedItems, buildTree, closureOf, intermediatesOf, itemIcon, heroIcon } from "./pooldata.js";
 
 reportErrors();
 
@@ -297,7 +298,7 @@ function renderPanel(force = false) {
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
-  const { blocks, card } = shop(g.groups, { main: g.main, combo: g.combo, offer: g.offer, hero, plan });
+  const { blocks, card } = shop(g.groups, { main: g.main, combo: g.combo, offer: g.offer, only: g.only, hero, plan });
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = col.hidden = !card;
@@ -315,18 +316,24 @@ function renderPanel(force = false) {
  *  中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
  *  只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）。
  *  再加上池子里没有、但不要卷轴、配件都买得到的（combo，凑齐自动合成），它们的配件都已经在格子里了。
- *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算），不单独分组，格子和配方上挂个角标 */
+ *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：格子里有的挂个角标；
+ *  only：其中本英雄买不到、凑不出的（池子往下所有层都没有，也不是能凑出来的），放最后一组"限时特惠"。
+ *  ids 是古董、装备两组的，只有这些能加入清单、算"能合成" */
 function grid(h) {
   const main = [...h.antiques, ...h.items];
   const combo = h.combinable || [];
   const extra = [...intermediatesOf(main, data.items), ...combo];
   const up = h.offerUpgrades || {};
   const offer = new Set((data.shared?.offer || []).map((id) => up[id] || id));
+  const reach = new Set([...closureOf(main, data.items), ...combo]);
+  const only = new Set([...offer].filter((id) => !reach.has(id) && data.items[id]));
   const groups = [
     { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((x) => x.ids.length);
-  return { groups, ids: groups.flatMap((x) => x.ids), main, combo, offer };
+  const ids = groups.flatMap((x) => x.ids);
+  if (only.size) groups.push({ ids: byCost(only), title: "限时特惠", note: "只能从特惠刷到，整件买", small: true });
+  return { groups, ids, main, combo, offer, only };
 }
 
 /** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -334,12 +341,13 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).c
 
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
- *  groups：[{ ids, title? }]；
+ *  groups：[{ ids, title?, note?, small? }]（small：格子小一号）；
  *  main：池子里的成品，没选过时只在这些里挑默认选中；combo：池子里没有、配件凑齐自动合成的；
- *  offer：限时特惠也可能刷出的（挂角标）。
- *  详情里列"能合成"看的是格子里的所有东西（含中间件），按格子顺序 */
-function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
+ *  offer：限时特惠也可能刷出的（挂角标）；only：只能从特惠拿到的（"限时特惠"那组，不挂角标、不能加入清单）。
+ *  详情里列"能合成"看的是格子里除了 only 的所有东西（含中间件），按格子顺序 */
+function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
+  const targets = ids.filter((id) => !only.has(id));
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
   if (!trees.has(sel)) {
@@ -355,7 +363,9 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
       {
         type: "button",
         class: `cell${id === sel ? " sel" : ""}`,
-        title: [name(id), combo.includes(id) ? "（不在池子里，配件凑齐自动合成）" : "", offer.has(id) ? "（限时特惠也可能刷出）" : ""].join(""),
+        title: only.has(id)
+          ? `${name(id)}（只能从限时特惠刷到，整件买）`
+          : [name(id), combo.includes(id) ? "（不在池子里，配件凑齐自动合成）" : "", offer.has(id) ? "（限时特惠也可能刷出）" : ""].join(""),
         onclick: () => {
           state.sel = id;
           save();
@@ -363,14 +373,17 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
         },
       },
       icon(id, "ic-cell"),
-      offer.has(id) ? el("img", { class: "cell-offer", src: "img/offer.svg", alt: "" }) : null,
+      // "限时特惠"那组整组都是，不挂
+      offer.has(id) && !only.has(id) ? el("img", { class: "cell-offer", src: "img/offer.svg", alt: "" }) : null,
     );
   const blocks = groups.flatMap((g, i) => [
-    g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
-    el("div", { class: "grid" }, g.ids.map(cell)),
+    g.title
+      ? el("div", { class: i ? "section-title sub" : "section-title" }, g.title, g.note ? el("span", { class: "st-note", text: g.note }) : null)
+      : null,
+    el("div", { class: g.small ? "grid small" : "grid" }, g.ids.map(cell)),
   ]);
   // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
-  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, combo, offer, hero, plan }) : null };
+  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets, combo, offer, only, hero, plan }) : null };
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -384,7 +397,7 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
  *  配方放最上面：这件的图标在卡片顶上，换选中时配方也不会被长短不一的说明挤得上下跳
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
-function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
+function detail(id, { targets = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
   const plainTree = (pid) => buildTree(pid, data.items, new Map());
   // 顺着点过的路径往下找；找不到（比如数据换了）就停在找得到的那层
@@ -468,8 +481,9 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
   // 同样的几件挨着画
   const parts = (nodes) => groupById(nodes).flat().map(part);
 
+  // 只能从特惠拿到的整件买，配方不画（配件本英雄也凑不齐）
   let kids = [];
-  if (cur.routes) {
+  if (cur.routes && !only.has(cur.id)) {
     const routes = cur.routes; // 不看身上有什么，按游戏文件里的顺序
     const common = commonIds(routes.map((r) => r.ids));
     kids = parts(splitOff(routes[0].children, common)[0]);
@@ -515,6 +529,9 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
     ),
     // 池子里没有的：说一下它是怎么来的
     combo.includes(cur.id) ? el("p", { class: "combo-note", text: "不在本英雄池子里：配件都买得到、不要卷轴，凑齐自动合成" }) : null,
+    only.has(cur.id)
+      ? el("p", { class: "combo-note", text: "只能从限时特惠刷到：整件买、打折，刷不刷得到看运气，所以不画配方、不能加入清单" })
+      : null,
     uses.length
       ? el(
           "div",

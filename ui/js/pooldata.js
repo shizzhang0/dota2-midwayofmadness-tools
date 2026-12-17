@@ -37,10 +37,8 @@ export function ownedItems(gsiItems) {
   return owned;
 }
 
-/** roots 往下所有层、所有配法里要的、自己也有配方的东西（中间件），不含 roots 自己。
- *  和导出脚本里 intermediates 的算法一样，只是从给的 roots 展开：导出的那份连特惠换来的整件也展开了，
- *  覆盖层只要英雄自己池子里的（原力鞋拆出来的原力法杖、以太透镜这些买不到，不放） */
-export function intermediatesOf(roots, items) {
+/** roots 自己加上往下所有层、所有配法里要的东西（中间件和基础物品） */
+export function closureOf(roots, items) {
   const seen = new Set();
   const stack = [...roots];
   while (stack.length) {
@@ -49,7 +47,14 @@ export function intermediatesOf(roots, items) {
     seen.add(id);
     for (const route of items[id]?.recipe || []) stack.push(...route);
   }
-  return [...seen].filter((id) => !roots.includes(id) && items[id]?.recipe?.length);
+  return seen;
+}
+
+/** roots 往下所有层、所有配法里要的、自己也有配方的东西（中间件），不含 roots 自己。
+ *  和导出脚本里 intermediates 的算法一样，只是从给的 roots 展开：导出的那份连特惠换来的整件也展开了，
+ *  覆盖层只要英雄自己池子里的（原力鞋拆出来的原力法杖、以太透镜这些买不到，不放） */
+export function intermediatesOf(roots, items) {
+  return [...closureOf(roots, items)].filter((id) => !roots.includes(id) && items[id]?.recipe?.length);
 }
 
 /** target 的合成路径，标出身上已有的部分。

@@ -105,6 +105,7 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 
 .section-title { margin: 0 0 6px; color: #9a90aa; font-size: 11px; }
 .section-title.sub { margin-top: 10px; }
+.st-note { margin-left: 8px; color: #6f6780; }
 
 /* 物品图原图 88×64，纪念品 64×64（.sq） */
 .ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp, .ic-mini { display: block; flex: none; border-radius: 3px; object-fit: cover; }
@@ -131,6 +132,11 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
    2560×1440 缩放 150%（960 高）还是 7 格 */
 @media (max-height: 940px) {
   .grid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+}
+/* "限时特惠"那组是可能刷到的，格子小一号：一行 9 格（矮屏 10 格），最多 15 件两行 */
+.grid.small { grid-template-columns: repeat(9, 1fr); gap: 5px; }
+@media (max-height: 940px) {
+  .grid.small { grid-template-columns: repeat(10, 1fr); gap: 4px; }
 }
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
 .detail { padding: 6px 0 0; }
