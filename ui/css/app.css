@@ -100,7 +100,6 @@ body.maximized .win-btn .i-restore { display: block; }
 .desk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-.tb-count { margin-left: auto; color: var(--muted); font-size: 12px; }
 
 .search {
   width: 200px;
@@ -212,7 +211,6 @@ body.maximized .win-btn .i-restore { display: block; }
 
 .group { margin-top: 12px; }
 .group h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; }
-.group h3 .count { color: var(--accent); }
 .group h3 .note { color: var(--muted); font-size: 12px; font-weight: 400; }
 
 /* 一格一件：图标、名字（最多两行）、价格 */
