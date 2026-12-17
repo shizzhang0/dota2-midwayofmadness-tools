@@ -104,6 +104,12 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .cell.sq .ic-cell { aspect-ratio: 1; }
 .cell:hover { border-color: rgba(246, 196, 72, 0.6); }
 .cell.sel { border-color: #f6c448; box-shadow: 0 0 0 1px #f6c448; }
+/* 矮屏（1366×768 这种）：一行 8 格，格子小一点，面板宽度不变。
+   一行 7 格时最高的莉娜、剧毒术士 756px，屏幕高不到 945 时超过 80% 屏高要滚；
+   2560×1440 缩放 150%（960 高）还是 7 格 */
+@media (max-height: 940px) {
+  .grid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+}
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
 .detail { padding: 6px 0 0; }
 .tree { display: flex; justify-content: center; }
