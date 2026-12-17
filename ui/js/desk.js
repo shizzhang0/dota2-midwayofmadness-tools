@@ -1,12 +1,14 @@
 /** 桌面端：百科，什么都能查，不跟着对局走（按当前英雄、身上装备筛选是覆盖层的事）。
  *
- *  标题栏上三页：装备、纪念品、强化词条（还没做）。装备、纪念品两页上面一排选英雄（默认全部英雄）、搜索；
- *  左边按组列格子，右边是点中那件的卡片：装备页和覆盖层同一张配方卡片（itemcard.js），
+ *  标题栏上三页：装备、纪念品、强化词条。三页上面一排选英雄（默认全部英雄）、搜索。
+ *  装备、纪念品：左边按组列格子，右边是点中那件的卡片：装备页和覆盖层同一张配方卡片（itemcard.js），
  *  下面再列哪些英雄刷得到；纪念品页是图标、名字、效果，下面列专属谁、哪些英雄的池子里有。
- *  数据是 tools/export_pools.py 从本机游戏文件导出的 data/hero-pools.json，跟着程序一起打包。 */
+ *  强化词条：再分六类（augments.js），一个技能（一件纪念品）一张卡，四档数值排成四列。
+ *  数据是 tools/export_pools.py 从本机游戏文件导出的 data/hero-pools.json、data/augments.json，跟着程序一起打包。 */
 import { el } from "./dom.js";
 import { loadPools, heroIcon, heroGrid, byCost } from "./pooldata.js";
 import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
+import { TABS, loadAugments, augmentModels } from "./augments.js";
 
 const STORE_KEY = "desk.v1";
 const PAGES = ["items", "souvenirs", "augments"];
@@ -22,11 +24,12 @@ let heroes = [];
 let grids = {};
 let all = null; // 全部英雄时的装备格子
 let souv = null; // 纪念品：专属谁、在哪些英雄的主池 / 弹性池里
+let aug = null; // 强化词条（data/augments.json），读不出来时是 Error
 
-/** 记住的：在哪一页、选的哪个英雄（null 是全部英雄） */
-const state = { page: "items", hero: null };
+/** 记住的：在哪一页、选的哪个英雄（null 是全部英雄）、强化词条看的哪一类 */
+const state = { page: "items", hero: null, augTab: "hero" };
 /** 每页各自的搜索词、点中的那件；不记 */
-const query = { items: "", souvenirs: "" };
+const query = { items: "", souvenirs: "", augments: "" };
 const pick = { items: null, souvenirs: null };
 /** 配方卡片往下点到哪了（itemcard.js 换了物品会自己回到第一层） */
 const drill = { root: null, path: [] };
@@ -49,6 +52,12 @@ function save() {
 export async function initDesk() {
   const saved = load();
   state.page = PAGES.includes(saved.page) ? saved.page : "items";
+  state.augTab = TABS.some(([k]) => k === saved.augTab) ? saved.augTab : "hero";
+  // 强化词条和池子一起取，哪个先到都行；取不到只影响强化词条那页
+  const augLoad = loadAugments().then(
+    (a) => (aug = a),
+    (e) => (aug = e),
+  );
   for (const b of $("nav").querySelectorAll("button")) b.addEventListener("click", () => setPage(b.dataset.page));
   renderNav();
 
@@ -69,9 +78,11 @@ export async function initDesk() {
   buildPicker();
   $("search").addEventListener("input", (e) => {
     query[state.page] = e.target.value;
-    renderList();
+    if (state.page === "augments") renderAugs();
+    else renderList();
   });
   render();
+  augLoad.then(() => state.page === "augments" && render());
 }
 
 function setPage(page) {
@@ -92,16 +103,19 @@ function setHero(id) {
 function render() {
   renderNav();
   if (!data) return;
-  const browse = state.page !== "augments";
-  $("toolbar").hidden = !browse;
-  $("browse").hidden = !browse;
-  $("soon").hidden = browse;
-  if (!browse) return;
+  const augs = state.page === "augments";
+  $("browse").hidden = augs;
+  $("augs").hidden = !augs;
+  $("aug-tabs").hidden = !augs;
 
   renderPicker();
-  const s = $("search");
-  s.value = query[state.page];
-  s.placeholder = state.page === "items" ? "搜装备名字" : "搜纪念品名字";
+  $("search").value = query[state.page];
+  if (augs) {
+    renderAugs();
+    return;
+  }
+  $("hero-pick").classList.remove("idle");
+  $("search").placeholder = state.page === "items" ? "搜装备名字" : "搜纪念品名字";
   renderList();
   renderSide();
 }
@@ -402,5 +416,75 @@ function who(rows) {
             ),
       ),
     ),
+  );
+}
+
+// ---------------------------------------------------------------- 强化词条
+
+const AUG_SEARCH = {
+  hero: "搜英雄、技能或数值名",
+  souvenir: "搜纪念品或数值名",
+  eldritch: "搜数值名",
+};
+
+function setAugTab(tab) {
+  if (tab === state.augTab) return;
+  state.augTab = tab;
+  save();
+  renderAugs();
+  $("augs").scrollTop = 0;
+}
+
+/** 上面一排分类（每类后面是筛完剩几条），下面画当前这类 */
+function renderAugs() {
+  const box = $("augs");
+  if (!aug || aug instanceof Error) {
+    $("aug-tabs").replaceChildren();
+    $("tb-count").textContent = "";
+    box.replaceChildren(el("p", { class: "empty", text: aug ? `强化数据读不出来：${aug}` : "读取中…" }));
+    return;
+  }
+  const models = augmentModels({
+    aug,
+    data,
+    heroes,
+    hero: state.hero,
+    term: query.augments,
+    setHero,
+    owner: souv.owner,
+    souvenirGroups: () => souvenirsModel().groups,
+  });
+  const tab = state.augTab;
+  $("aug-tabs").replaceChildren(
+    ...TABS.map(([key, label]) =>
+      el(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          class: key === tab ? "active" : null,
+          "aria-selected": String(key === tab),
+          onclick: () => setAugTab(key),
+        },
+        label,
+        el("span", { class: "seg-n", text: String(models[key].count) }),
+      ),
+    ),
+  );
+  // 只有英雄技能、纪念品两类跟着选的英雄走
+  const byHero = tab === "hero" || tab === "souvenir";
+  $("hero-pick").classList.toggle("idle", !byHero);
+  $("hero-pick").title = byHero ? "" : "这一类不分英雄";
+  $("search").placeholder = AUG_SEARCH[tab] || "搜名字或效果";
+  $("tb-count").textContent = `${models[tab].count} 条`;
+
+  const term = query.augments.trim();
+  const s = data.source;
+  box.replaceChildren(
+    ...(models[tab].count
+      ? models[tab].view()
+      : [el("p", { class: "empty", text: term ? `没有带"${term}"的` : "没有" })]
+    ).filter(Boolean),
+    el("p", { class: "hint", text: `数据来自本机游戏文件：Dota 版本 ${s.dotaVersion}（${s.versionDate}），模式 ${s.mode}。` }),
   );
 }
