@@ -1,5 +1,5 @@
-/** 主窗口：自己画的标题栏（titlebar.js）、三页百科（desk.js，不跟着对局走），标题栏右边显示 Dota 连没连上。
- *  GSI 只在出问题、要用户动手时在顶上提示一行：端口监听失败、配置写不进去、配置刚写入而还没收到数据。 */
+/** 主窗口：自己画的标题栏（titlebar.js）、三页百科（desk.js，不跟着对局走）。
+ *  不显示 Dota 连没连上；GSI 只在出问题、要用户动手时在顶上提示一行：端口监听失败、配置写不进去、配置刚写入而还没收到数据。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { initTitlebar } from "./titlebar.js";
 import { initDesk } from "./desk.js";
@@ -19,11 +19,8 @@ listen("gsi", () => {
 });
 
 function render() {
+  // 收到数据就说明 Dota 读到了配置，"要重启"的提示不用再显示
   const fresh = lastAt > 0 && Date.now() - lastAt < STALE_MS;
-  const conn = $("conn");
-  conn.textContent = fresh ? "Dota 已连接" : "未连接";
-  conn.className = fresh ? "pill on" : "pill";
-
   const [text, cls] = notice(status, fresh);
   const n = $("notice");
   n.textContent = text;
@@ -47,7 +44,7 @@ async function refreshStatus() {
   render();
 }
 
-// 连接状态按"多久没收到包"算，断了是不会有事件来的，所以每秒算一次；
+// "收没收到数据"按多久没收到包算，断了是不会有事件来的，所以每秒算一次；
 // 监听线程可能比页面晚一点起来，GSI 状态隔几秒取一次
 setInterval(render, 1000);
 refreshStatus();
