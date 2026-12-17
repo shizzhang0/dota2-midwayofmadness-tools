@@ -8,7 +8,7 @@
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
  *  本英雄池子里的、合成它们要经过的中间件，和池子里没有但配件凑齐会自动合成的（不要卷轴，比如矮人直升机的慧夜对剑）
  *  放在一起，按游戏的 IsAntique 分进古董或装备。
- *  选中那件的详情（强化槽、属性、主动 / 被动）和配方是挂在格子旁边的一张卡片，上面详情、下面配方，朝屏幕中间那侧
+ *  选中那件的配方和详情（强化槽、属性、主动 / 被动）是挂在格子旁边的一张卡片，上面配方、下面详情，朝屏幕中间那侧
  *  （面板在小图标右边就放右边，在左边就放左边），只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
  *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
  *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
@@ -380,7 +380,8 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
  *    └ 卷轴（要的话）
  *  只画怎么配，不看身上有什么：有没有看清单。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
  *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单浮窗里。
- *  配方上面是这件的详情（facts）：强化槽和加入清单按钮一行，下面属性、主动 / 被动说明；点进配件就换成配件的
+ *  "能合成"下面是这件的详情（facts）：强化槽、属性、主动 / 被动说明；点进配件就换成配件的。
+ *  配方放最上面：这件的图标在卡片顶上，换选中时配方也不会被长短不一的说明挤得上下跳
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
@@ -502,17 +503,14 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
   const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
   const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
   const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
-  const f = facts(cur.id);
-  const bar = f.slots || add ? el("div", { class: "dbar" }, f.slots ?? el("span"), add) : null;
   return el(
     "div",
     { class: "detail" },
+    add,
     crumbs,
-    bar,
-    f.body,
     el(
       "div",
-      { class: `tree${bar || f.body ? " sep" : ""}` },
+      { class: "tree" },
       el("div", { class: "troot" }, top, kids.length ? el("div", { class: "kids" }, kids.map((k) => el("div", { class: "tnode" }, k))) : null),
     ),
     // 池子里没有的：说一下它是怎么来的
@@ -525,10 +523,11 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
           uses.map((u) => el("span", { class: "use", title: name(u) }, icon(u, "ic-sm"), el("span", { text: name(u) }))),
         )
       : null,
+    facts(cur.id),
   );
 }
 
-/** 详情（游戏里鼠标移到物品上看到的那些）：slots 是强化槽那一小段，body 是属性和主动 / 被动说明；没有的是 null */
+/** 详情（游戏里鼠标移到物品上看到的那些）：强化槽、属性、主动 / 被动说明，和上面的配方之间一条线；什么都没有时是 null */
 function facts(id) {
   const it = item(id);
   const stats = it.stats || [];
@@ -537,26 +536,22 @@ function facts(id) {
     .split("\n")
     .filter((l) => l.trim())
     .map((l) => el("div", { class: /^(主动|被动|开关|使用|切换)：/.test(l) ? "dh" : "dl", text: l }));
-  return {
-    slots: it.slots
+  if (!it.slots && !stats.length && !desc.length) return null;
+  return el(
+    "div",
+    { class: "facts" },
+    it.slots
       ? el(
-          "span",
+          "div",
           { class: "slots", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
           el("span", { class: "slots-l", text: "强化槽" }),
           el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
           el("span", { class: "slots-n", text: String(it.slots) }),
         )
       : null,
-    body:
-      stats.length || desc.length
-        ? el(
-            "div",
-            { class: "facts" },
-            stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
-            desc.length ? el("div", { class: "desc" }, desc) : null,
-          )
-        : null,
-  };
+    stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
+    desc.length ? el("div", { class: "desc" }, desc) : null,
+  );
 }
 
 /** 一个节点下一层的所有配件（几种配法都算），点开时按 id 找 */
