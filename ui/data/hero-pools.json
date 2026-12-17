@@ -27,7 +27,7 @@
    "item_vladmir",
    "item_moon_shard",
    "item_radiance",
-   "item_boots_of_bearing",
+   "item_dc_boots_of_bearing",
    "item_guardian_greaves",
    "item_aether_lens",
    "item_soul_ring",
@@ -370,12 +370,10 @@
    ],
    "combinable": [
     "item_nullifier",
-    "item_boots_of_bearing",
     "item_moon_shard",
     "item_dc_minotaur_horn",
     "item_pelt_of_the_old_wolf",
-    "item_phase_boots",
-    "item_tranquil_boots"
+    "item_phase_boots"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -496,10 +494,8 @@
    ],
    "combinable": [
     "item_dc_havoc_hammer",
-    "item_boots_of_bearing",
     "item_dc_minotaur_horn",
-    "item_vanguard",
-    "item_tranquil_boots"
+    "item_vanguard"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -616,10 +612,8 @@
     "item_wraith_band"
    ],
    "combinable": [
-    "item_boots_of_bearing",
     "item_moon_shard",
-    "item_phase_boots",
-    "item_tranquil_boots"
+    "item_phase_boots"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -865,11 +859,9 @@
    "combinable": [
     "item_dc_stygian_desolator",
     "item_dc_khanda",
-    "item_boots_of_bearing",
     "item_dc_minotaur_horn",
     "item_vanguard",
-    "item_phase_boots",
-    "item_tranquil_boots"
+    "item_phase_boots"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -1385,11 +1377,9 @@
    ],
    "combinable": [
     "item_dc_havoc_hammer",
-    "item_boots_of_bearing",
     "item_dc_minotaur_horn",
     "item_vanguard",
-    "item_phase_boots",
-    "item_tranquil_boots"
+    "item_phase_boots"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -1763,12 +1753,10 @@
    "combinable": [
     "item_satanic",
     "item_nullifier",
-    "item_boots_of_bearing",
     "item_moon_shard",
     "item_dc_minotaur_horn",
     "item_pelt_of_the_old_wolf",
-    "item_phase_boots",
-    "item_tranquil_boots"
+    "item_phase_boots"
    ],
    "offerUpgrades": {
     "item_blink": "item_overwhelming_blink"
@@ -2645,13 +2633,11 @@
    "combinable": [
     "item_dc_havoc_hammer",
     "item_satanic",
-    "item_boots_of_bearing",
     "item_dc_minotaur_horn",
     "item_ristuls_devotion",
     "item_vladmir",
     "item_vanguard",
-    "item_phase_boots",
-    "item_tranquil_boots"
+    "item_phase_boots"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -3273,10 +3259,8 @@
     "item_wraith_band"
    ],
    "combinable": [
-    "item_boots_of_bearing",
     "item_dc_minotaur_horn",
-    "item_vanguard",
-    "item_tranquil_boots"
+    "item_vanguard"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -3657,13 +3641,11 @@
     "item_butterfly",
     "item_harpoon",
     "item_nullifier",
-    "item_boots_of_bearing",
     "item_dc_minotaur_horn",
     "item_ristuls_devotion",
     "item_echo_sabre",
     "item_vladmir",
-    "item_pelt_of_the_old_wolf",
-    "item_tranquil_boots"
+    "item_pelt_of_the_old_wolf"
    ],
    "offerUpgrades": {
     "item_blink": "item_arcane_blink"
@@ -4255,25 +4237,6 @@
    ],
    "slots": 1,
    "desc": "多个鞋类物品提供的移动速度加成不叠加。",
-   "icon": true
-  },
-  "item_boots_of_bearing": {
-   "name": "宽容之靴",
-   "cost": 4225,
-   "recipe": [
-    [
-     "item_tranquil_boots",
-     "item_ancient_janggo",
-     "item_ring_of_tarrasque"
-    ]
-   ],
-   "stats": [
-    "+8 力量",
-    "+65 移动速度",
-    "+18 生命恢复"
-   ],
-   "slots": 7,
-   "desc": "主动：坚韧\n为周围友军提供+50攻速加成和+15%移动速度加成，持续6秒。而且最初1.5秒友军不受减速效果影响。\n\n作用范围：1200\n\n被动：迅捷光环\n为周围友军提供15移动速度和2.5点/秒生命恢复。\n\n作用范围：1200\n多个鞋类物品提供的移动速度加成不叠加。\n\n不同英雄拥有的宽容之靴施加的坚韧可以叠加。",
    "icon": true
   },
   "item_boots_of_elves": {
@@ -5607,7 +5570,7 @@
    "icon": true
   },
   "item_dc_boots_of_bearing": {
-   "name": "宽容之靴（活动版）",
+   "name": "宽容之靴",
    "cost": 4225,
    "recipe": [
     [
@@ -5997,7 +5960,7 @@
    "icon": true
   },
   "item_dc_tranquil_boots": {
-   "name": "静谧之鞋（活动版）",
+   "name": "静谧之鞋",
    "cost": 900,
    "recipe": [
     [
@@ -7662,24 +7625,6 @@
     "+5 魔法恢复"
    ],
    "slots": 1,
-   "icon": true
-  },
-  "item_tranquil_boots": {
-   "name": "静谧之鞋",
-   "cost": 900,
-   "recipe": [
-    [
-     "item_boots",
-     "item_wind_lace",
-     "item_ring_of_regen"
-    ]
-   ],
-   "stats": [
-    "+65 移动速度",
-    "+14 生命恢复"
-   ],
-   "slots": 3,
-   "desc": "被动：暂缓\n 只要主动攻击英雄或受到任何单位的攻击，生命恢复加成就会降低至14点/秒，并且移动速度加成降低至40，持续13秒。\n多个鞋类物品提供的移动速度加成不叠加。",
    "icon": true
   },
   "item_treads_of_ermacor": {

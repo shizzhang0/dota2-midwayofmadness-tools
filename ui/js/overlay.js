@@ -550,9 +550,6 @@ listen("gsi", (p) => {
 
 loadPools().then((d) => {
   data = d;
-  // 名字里的"（活动版）"去掉（宽容之靴、静谧之鞋）：覆盖层里一个英雄只会碰到其中一个版本，不会重名。
-  // 桌面端百科两个版本都列，那边保留
-  for (const it of Object.values(data.items)) it.name = it.name.replace(/\s*[（(]活动版[）)]/, "");
   renderPanel(true);
 });
 
