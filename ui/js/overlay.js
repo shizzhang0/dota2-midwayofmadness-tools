@@ -11,7 +11,8 @@
  *  选中那件的配方是挂在格子旁边的一张卡片，朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
  *  只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
  *  配方卡片上能把这件放进配装（每个英雄一份，最多 6 件），配装卡片接在配方卡片下面：每件拆到底，
- *  身上（含背包、储藏处）已有的打勾，还要买的写单价，卷轴每件合成一块。格子里已有的打勾、有一部分配件的加绿点。
+ *  身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
+ *  "有没有"只在配装里标，格子和配方都不标。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -307,14 +308,13 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
     const pool = picks.length ? picks : ids;
     sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
   }
-  const cell = (id) => {
-    const done = owned.has(id);
-    const t = trees.get(id);
-    return el(
+  // 格子不标有没有（看配装），只标选中的那件
+  const cell = (id) =>
+    el(
       "button",
       {
         type: "button",
-        class: `cell${id === sel ? " sel" : ""}${done ? " own" : t.value > 0 ? " part" : ""}`,
+        class: `cell${id === sel ? " sel" : ""}`,
         title: name(id),
         onclick: () => {
           state.sel = id;
@@ -324,7 +324,6 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
       },
       icon(id, "ic-cell"),
     );
-  };
   const blocks = groups.flatMap((g, i) => [
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: "grid" }, g.ids.map(cell)),

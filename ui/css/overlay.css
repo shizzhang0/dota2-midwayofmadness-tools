@@ -90,7 +90,7 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .ic-cell, .ic-root, .ic-node, .ic-sm, .ic-chip, .ic-pb, .ic-grp { display: block; flex: none; border-radius: 3px; object-fit: cover; }
 .noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
 
-/* ---- 图标格子：已合成的绿框打勾，有一部分配件的角上绿点，选中的金框 ---- */
+/* ---- 图标格子：只标选中的那件（金框）；有没有看配装 ---- */
 .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .cell {
   position: relative;
@@ -104,35 +104,6 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .cell.sq .ic-cell { aspect-ratio: 1; }
 .cell:hover { border-color: rgba(246, 196, 72, 0.6); }
 .cell.sel { border-color: #f6c448; box-shadow: 0 0 0 1px #f6c448; }
-.cell.own { border-color: var(--own); }
-.cell.own.sel { box-shadow: 0 0 0 1px #f6c448; border-color: #f6c448; }
-.cell.own::after {
-  content: "✓";
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--own);
-  color: #10261a;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 13px;
-  text-align: center;
-}
-.cell.part::after {
-  content: "";
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--own);
-  box-shadow: 0 0 0 2px rgba(21, 17, 28, 0.92);
-}
-
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
 .detail { padding: 6px 0 0; }
 .tree { display: flex; justify-content: center; }
