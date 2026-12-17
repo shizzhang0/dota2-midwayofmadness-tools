@@ -116,6 +116,18 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_dc_havoc_hammer",
+    "item_harpoon",
+    "item_moon_shard",
+    "item_dc_minotaur_horn",
+    "item_soul_booster",
+    "item_echo_sabre",
+    "item_mask_of_madness",
+    "item_vanguard",
+    "item_orb_of_corrosion"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_gatling_core",
@@ -220,6 +232,10 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_nullifier",
+    "item_moon_shard"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -352,6 +368,15 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_nullifier",
+    "item_boots_of_bearing",
+    "item_moon_shard",
+    "item_dc_minotaur_horn",
+    "item_pelt_of_the_old_wolf",
+    "item_phase_boots",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_bloated_bilesac",
@@ -469,6 +494,13 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_havoc_hammer",
+    "item_boots_of_bearing",
+    "item_dc_minotaur_horn",
+    "item_vanguard",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_clasureme_cloak",
@@ -583,6 +615,12 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_boots_of_bearing",
+    "item_moon_shard",
+    "item_phase_boots",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_oyo_malt_draught",
@@ -696,6 +734,13 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_rapier",
+    "item_butterfly",
+    "item_nullifier",
+    "item_moon_shard"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -817,6 +862,15 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_dc_khanda",
+    "item_boots_of_bearing",
+    "item_dc_minotaur_horn",
+    "item_vanguard",
+    "item_phase_boots",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_clasureme_cloak",
@@ -933,6 +987,18 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_dc_havoc_hammer",
+    "item_harpoon",
+    "item_sange_and_yasha",
+    "item_yasha_and_kaya",
+    "item_dc_minotaur_horn",
+    "item_echo_sabre",
+    "item_vanguard",
+    "item_oblivion_staff",
+    "item_orb_of_corrosion"
    ],
    "offerUpgrades": {
     "item_aether_lens": "item_dc_telescope"
@@ -1056,6 +1122,16 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_dc_havoc_hammer",
+    "item_harpoon",
+    "item_moon_shard",
+    "item_echo_sabre",
+    "item_pelt_of_the_old_wolf",
+    "item_vanguard",
+    "item_phase_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_gummy_vitamin",
@@ -1178,6 +1254,14 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_havoc_hammer",
+    "item_satanic",
+    "item_harpoon",
+    "item_dc_minotaur_horn",
+    "item_echo_sabre",
+    "item_vanguard"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_aggrons_lucky_tibia",
@@ -1299,6 +1383,14 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_havoc_hammer",
+    "item_boots_of_bearing",
+    "item_dc_minotaur_horn",
+    "item_vanguard",
+    "item_phase_boots",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_celestial_saddle",
@@ -1415,6 +1507,15 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_rapier",
+    "item_radiance",
+    "item_nullifier",
+    "item_dc_minotaur_horn",
+    "item_vanguard",
+    "item_orb_of_corrosion"
+   ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
     "item_aether_lens": "item_dc_telescope"
@@ -1528,6 +1629,15 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_rapier",
+    "item_butterfly",
+    "item_nullifier",
+    "item_moon_shard",
+    "item_pelt_of_the_old_wolf",
+    "item_orb_of_corrosion"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -1650,6 +1760,16 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_satanic",
+    "item_nullifier",
+    "item_boots_of_bearing",
+    "item_moon_shard",
+    "item_dc_minotaur_horn",
+    "item_pelt_of_the_old_wolf",
+    "item_phase_boots",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {
     "item_blink": "item_overwhelming_blink"
    },
@@ -1761,6 +1881,12 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_rapier",
+    "item_nullifier",
+    "item_moon_shard"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -1896,6 +2022,15 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_havoc_hammer",
+    "item_harpoon",
+    "item_kaya_and_sange",
+    "item_sange_and_yasha",
+    "item_dc_minotaur_horn",
+    "item_echo_sabre",
+    "item_vanguard"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_eldwurms_heart",
@@ -2011,6 +2146,10 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_rapier",
+    "item_nullifier"
+   ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
     "item_aether_lens": "item_dc_telescope"
@@ -2121,6 +2260,10 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_nullifier",
+    "item_moon_shard"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -2242,6 +2385,12 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_harpoon",
+    "item_dc_minotaur_horn",
+    "item_echo_sabre",
+    "item_vanguard"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_eldwurms_heart",
@@ -2358,6 +2507,19 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_satanic",
+    "item_butterfly",
+    "item_dc_force_boots",
+    "item_harpoon",
+    "item_dc_khanda",
+    "item_kaya_and_sange",
+    "item_moon_shard",
+    "item_sange_and_yasha",
+    "item_dc_minotaur_horn",
+    "item_echo_sabre",
+    "item_vanguard"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -2480,6 +2642,17 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_havoc_hammer",
+    "item_satanic",
+    "item_boots_of_bearing",
+    "item_dc_minotaur_horn",
+    "item_ristuls_devotion",
+    "item_vladmir",
+    "item_vanguard",
+    "item_phase_boots",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_wheel_of_fortune",
@@ -2594,6 +2767,11 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_nullifier",
+    "item_moon_shard",
+    "item_pelt_of_the_old_wolf"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -2716,6 +2894,19 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_butterfly",
+    "item_harpoon",
+    "item_dc_khanda",
+    "item_moon_shard",
+    "item_sange_and_yasha",
+    "item_yasha_and_kaya",
+    "item_dc_minotaur_horn",
+    "item_echo_sabre",
+    "item_pelt_of_the_old_wolf",
+    "item_vanguard"
+   ],
    "offerUpgrades": {
     "item_blink": "item_arcane_blink"
    },
@@ -2826,6 +3017,16 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_dc_force_boots",
+    "item_harpoon",
+    "item_sange_and_yasha",
+    "item_yasha_and_kaya",
+    "item_echo_sabre",
+    "item_oblivion_staff",
+    "item_orb_of_corrosion"
    ],
    "offerUpgrades": {},
    "souvenirs": [
@@ -2941,6 +3142,13 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_rapier",
+    "item_butterfly",
+    "item_nullifier",
+    "item_moon_shard",
+    "item_power_treads"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -3064,6 +3272,12 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_boots_of_bearing",
+    "item_dc_minotaur_horn",
+    "item_vanguard",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {},
    "souvenirs": [
     "item_dark_carnival_relic_clasureme_cloak",
@@ -3174,6 +3388,13 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_rapier",
+    "item_radiance",
+    "item_nullifier",
+    "item_orb_of_corrosion"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -3288,6 +3509,13 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_rapier",
+    "item_radiance",
+    "item_nullifier",
+    "item_orb_of_corrosion"
    ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
@@ -3423,6 +3651,20 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_rapier",
+    "item_dc_havoc_hammer",
+    "item_butterfly",
+    "item_harpoon",
+    "item_nullifier",
+    "item_boots_of_bearing",
+    "item_dc_minotaur_horn",
+    "item_ristuls_devotion",
+    "item_echo_sabre",
+    "item_vladmir",
+    "item_pelt_of_the_old_wolf",
+    "item_tranquil_boots"
+   ],
    "offerUpgrades": {
     "item_blink": "item_arcane_blink"
    },
@@ -3552,6 +3794,11 @@
     "item_null_talisman",
     "item_wraith_band"
    ],
+   "combinable": [
+    "item_dc_havoc_hammer",
+    "item_dc_minotaur_horn",
+    "item_vanguard"
+   ],
    "offerUpgrades": {
     "item_force_staff": "item_dc_force_boots",
     "item_aether_lens": "item_dc_telescope"
@@ -3669,6 +3916,18 @@
     "item_bracer",
     "item_null_talisman",
     "item_wraith_band"
+   ],
+   "combinable": [
+    "item_dc_stygian_desolator",
+    "item_butterfly",
+    "item_harpoon",
+    "item_dc_minotaur_horn",
+    "item_invis_sword",
+    "item_echo_sabre",
+    "item_vanguard",
+    "item_oblivion_staff",
+    "item_phase_boots",
+    "item_orb_of_corrosion"
    ],
    "offerUpgrades": {
     "item_aether_lens": "item_dc_telescope"
@@ -5413,6 +5672,21 @@
    "desc": "被动：冷却时间减少\n降低所有技能和物品的冷却时间。与玲珑心叠加。",
    "icon": true
   },
+  "item_dc_stygian_desolator": {
+   "name": "寂灭",
+   "cost": 5700,
+   "recipe": [
+    [
+     "item_desolator",
+     "item_demon_edge"
+    ]
+   ],
+   "stats": [
+    "+100 攻击力"
+   ],
+   "desc": "被动：高级腐蚀\n攻击将降低目标12点护甲，持续7秒。",
+   "icon": true
+  },
   "item_dc_telescope": {
    "name": "望远镜",
    "cost": 5415,
@@ -5828,6 +6102,18 @@
    "cost": 2000,
    "icon": true
   },
+  "item_invis_sword": {
+   "name": "影刃",
+   "cost": 3250,
+   "recipe": [
+    [
+     "item_claymore",
+     "item_blitz_knuckles",
+     "item_shadow_amulet"
+    ]
+   ],
+   "icon": true
+  },
   "item_kaya": {
    "name": "慧光",
    "cost": 2000,
@@ -6054,6 +6340,17 @@
    "scroll": 210,
    "icon": true
   },
+  "item_nullifier": {
+   "name": "否决坠饰",
+   "cost": 4350,
+   "recipe": [
+    [
+     "item_relic",
+     "item_splintmail"
+    ]
+   ],
+   "icon": true
+  },
   "item_oblivion_staff": {
    "name": "空明杖",
    "cost": 1625,
@@ -6081,6 +6378,19 @@
   "item_ogre_axe": {
    "name": "食人魔之斧",
    "cost": 1000,
+   "icon": true
+  },
+  "item_orb_of_corrosion": {
+   "name": "腐蚀之珠",
+   "cost": 880,
+   "recipe": [
+    [
+     "item_orb_of_frost",
+     "item_blight_stone",
+     "item_slippers",
+     "item_slippers"
+    ]
+   ],
    "icon": true
   },
   "item_orb_of_frost": {
@@ -6245,6 +6555,17 @@
     [
      "item_relic",
      "item_talisman_of_evasion"
+    ]
+   ],
+   "icon": true
+  },
+  "item_rapier": {
+   "name": "圣剑",
+   "cost": 5600,
+   "recipe": [
+    [
+     "item_relic",
+     "item_demon_edge"
     ]
    ],
    "icon": true

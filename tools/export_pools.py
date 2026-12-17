@@ -20,6 +20,7 @@
 
 "配方中间件"不是游戏文件直接写的：把英雄的装备池、古董池和特惠升级按配方一层层展开，
 展开出来、自己也能合成的那些就是。基础配件（没有配方的）不列。
+"能凑出来的"也是推算的：池子里没有、但不要卷轴、配件都买得到，凑齐游戏自动合成（见 combinable）。
 """
 
 import argparse
@@ -140,6 +141,30 @@ def closure(roots, recipes):
         for route in recipes.get(it, {}).get("routes", []):
             stack += route
     return seen
+
+
+def combinable(pool, recipes, defs):
+    """池子里没有，但不要卷轴、配件都买得到的东西：配件凑齐游戏自动合成（慧夜对剑 = 夜叉 + 慧光）。
+
+    买得到 = 池子里的东西往下拆出来的（商店卖池子里东西的配件），加上这样凑出来的（还能再往上凑，
+    比如先凑出回音战刃再凑鱼叉）。要卷轴的不算：得另买卷轴，活动商店卖不卖不知道。
+    作废的（物品或配方 IsObsolete，比如勇气勋章、旧版绝刃）、不能买的不算。
+    活动商店规则里有一项专门给"不在本英雄可合成范围里、但能凑齐"的配方加权（×8），
+    网站上矮人直升机的通关构筑里也有慧夜对剑、散夜对剑"""
+    have = closure(pool, recipes)
+    dead = {d.get("ItemResult") for d in defs.values() if d.get("ItemRecipe") == "1" and d.get("IsObsolete") == "1"}
+    out, changed = [], True
+    while changed:
+        changed = False
+        for res, r in recipes.items():
+            d = defs.get(res, {})
+            if res in have or r["scroll"] or res in dead or d.get("IsObsolete") == "1" or d.get("ItemPurchasable") == "0":
+                continue
+            if any(set(route) <= have for route in r["routes"]):
+                out.append(res)
+                have.add(res)
+                changed = True
+    return sorted(out, key=lambda i: (-item_cost(i, defs, recipes), i))
 
 
 def item_cost(item, defs, recipes, memo={}):
@@ -301,6 +326,7 @@ def main():
         reach = closure(roots, recipes)
         mids = [i for i in reach if i not in roots and i in recipes and not i.startswith("item_recipe")]
         mids.sort(key=lambda i: (-item_cost(i, defs, recipes), i))
+        combo = combinable(items + antiques, recipes, defs)
         souvenirs, flex = lists(h, "m_Souvenirs"), lists(h, "m_FlexSouvenirPool")
         heroes[hero] = {
             "name": loc.get(hero, hero),
@@ -308,12 +334,13 @@ def main():
             "items": items,
             "antiques": antiques,
             "intermediates": mids,
+            "combinable": combo,
             "offerUpgrades": mine,
             "souvenirs": souvenirs,
             "flexSouvenirs": flex,
             "exclusiveSouvenirs": [s for s in souvenirs + flex if souvenir_heroes[s] == {hero}],
         }
-        referenced |= reach | set(souvenirs) | set(flex)
+        referenced |= reach | set(combo) | set(souvenirs) | set(flex)
         for up in mine.values():
             referenced |= closure([up], recipes)
     referenced |= closure(offer, recipes)
@@ -390,7 +417,7 @@ def main():
     print(f"Dota {out['source']['dotaVersion']}（{out['source']['versionDate']}），模式 {mode_name}")
     print(f"{len(heroes)} 个英雄，{len(items_out)} 件物品 → {out_path}（{out_path.stat().st_size // 1024} KB）")
     for hero, h in heroes.items():
-        print(f"  {h['name']:<8} 装备 {len(h['items']):>2}  古董 {len(h['antiques']):>2}  中间件 {len(h['intermediates']):>2}"
+        print(f"  {h['name']:<8} 装备 {len(h['items']):>2}  古董 {len(h['antiques']):>2}  中间件 {len(h['intermediates']):>2}  能凑 {len(h['combinable']):>2}"
               f"  纪念品 {len(h['souvenirs'])}+{len(h['flexSouvenirs'])}（专属 {len(h['exclusiveSouvenirs'])}）"
               + (f"  特惠升级 {len(h['offerUpgrades'])}" if h["offerUpgrades"] else ""))
     no_desc = [i for i, e in items_out.items()

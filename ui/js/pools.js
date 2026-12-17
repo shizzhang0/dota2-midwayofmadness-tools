@@ -258,13 +258,21 @@ function shop(h) {
       "装备池和古董按配方展开出来的，推算",
       el("div", { class: "chips small" }, h.intermediates.map((id) => chip(id))),
     ),
+    (h.combinable || []).length
+      ? section(
+          "能凑出来的",
+          h.combinable.length,
+          "池子里没有，但不要卷轴、配件都买得到，凑齐自动合成，推算",
+          el("div", { class: "chips" }, h.combinable.map((id) => chip(id))),
+        )
+      : null,
     section(
       "限时特惠可能刷出的物品",
       shared.offer.length,
       "商店每次只有一个限时特惠格子，从这里面抽，所有英雄共用",
       el("div", { class: "chips small" }, offerChips),
     ),
-  ];
+  ].filter(Boolean);
 }
 
 function souvenirs(h) {

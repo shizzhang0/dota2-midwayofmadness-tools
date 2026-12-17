@@ -248,6 +248,9 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .crumb.cur { color: #e9e4f0; cursor: default; }
 .crumb-sep { color: #6f6680; }
 
+/* 池子里没有、配件凑齐自动合成的：配方下面一行说明 */
+.combo-note { margin: 8px 0 0; color: #9a90aa; font-size: 11px; text-align: center; }
+
 /* 能合成 */
 .uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
 .uses-label { color: #9a90aa; font-size: 11px; }
