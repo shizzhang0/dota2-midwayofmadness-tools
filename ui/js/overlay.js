@@ -33,6 +33,9 @@ let last = null;
 let data = null;
 let owned = new Map();
 let shown = ""; // 上次画面板用的英雄 + 物品，没变就不重画
+// 格子里选中的那件（配方卡片看的就是它）：{ hero, id }；null = 没选，不出卡片。
+// 不存 localStorage：程序刚开、换了英雄都是不选的，点格子才出卡片，卡片右上角 × 关掉
+let pick = null;
 // 合成树往下点到哪了：root 是格子里选中的那件，path 是从它往下点开过的配件
 let drill = { root: null, path: [] };
 
@@ -45,8 +48,7 @@ const state = {
   // （以前面板能单独拖走，存在 saved.panel 里，现在不用了，下次保存就没了）
   side: saved.side === "left" || saved.side === "right" ? saved.side : null,
   open: saved.open === true,
-  // 选中的物品。以前分页时存的是 { 分页: 物品 }，取当时那页选的
-  sel: typeof saved.sel === "string" ? saved.sel : typeof saved.sel?.[saved.tab] === "string" ? saved.sel[saved.tab] : null,
+  // （以前还存选中的物品 saved.sel，现在不存了，下次保存就没了）
   // 清单浮窗：和面板分开，自己拖到哪算哪；null = 默认（屏幕右边，和小图标默认一样高）。收起时只剩标题栏
   planX: Number.isFinite(saved.planX) ? saved.planX : null,
   planY: Number.isFinite(saved.planY) ? saved.planY : null,
@@ -298,7 +300,7 @@ function renderPanel(force = false) {
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
-  const { blocks, card } = shop(g.groups, { main: g.main, combo: g.combo, offer: g.offer, only: g.only, hero, plan });
+  const { blocks, card } = shop(g.groups, { combo: g.combo, offer: g.offer, only: g.only, hero, plan });
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = col.hidden = !card;
@@ -333,7 +335,7 @@ function grid(h) {
   ].filter((x) => x.ids.length);
   const ids = groups.flatMap((x) => x.ids);
   if (only.size) groups.push({ ids: byCost(only), title: "限时特惠", note: "只能从特惠刷到，整件买" });
-  return { groups, ids, main, combo, offer, only };
+  return { groups, ids, combo, offer, only };
 }
 
 /** 按价格从高到低：成品在前，便宜的中间件在后；同价的按游戏文件里的顺序。买了东西位置也不跳 */
@@ -341,21 +343,14 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).c
 
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
- *  groups：[{ ids, title?, note? }]；
- *  main：池子里的成品，没选过时只在这些里挑默认选中；combo：池子里没有、配件凑齐自动合成的；
+ *  groups：[{ ids, title?, note? }]；没选过时不选，不出卡片；
+ *  combo：池子里没有、配件凑齐自动合成的；
  *  offer：限时特惠也可能刷出的（详情里挂标签）；only：只能从特惠拿到的（"限时特惠"那组，不能加入清单）。
  *  详情里列"能合成"看的是格子里除了 only 的所有东西（含中间件），按格子顺序 */
-function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
+function shop(groups, { combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const targets = ids.filter((id) => !only.has(id));
-  const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
-  let sel = state.sel;
-  if (!trees.has(sel)) {
-    // 没选过（或换了英雄）：在池子里的成品里选已有配件最多的那件，一件都没有就选第一件；不挑中间件
-    const picks = ids.filter((id) => main.includes(id)); // 按格子顺序，一件都没有时选的是格子里第一件成品
-    const pool = picks.length ? picks : ids;
-    sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
-  }
+  const sel = pick?.hero === hero && ids.includes(pick.id) ? pick.id : null;
   // 格子不标有没有（看清单），只标选中的那件
   const cell = (id) =>
     el(
@@ -367,8 +362,9 @@ function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set
           ? `${name(id)}（只能从限时特惠刷到，整件买）`
           : [name(id), combo.includes(id) ? "（不在池子里，配件凑齐自动合成）" : "", offer.has(id) ? "（限时特惠也可能刷出）" : ""].join(""),
         onclick: () => {
-          state.sel = id;
-          save();
+          // 点格子都从那件最上面看起（点正在看的那格也回到最上面）
+          drill = { root: id, path: [] };
+          pick = { hero, id };
           renderPanel(true);
         },
       },
@@ -390,7 +386,8 @@ function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"（按游戏文件里的顺序）
  *    └ 卷轴（要的话）
  *  只画怎么配，不看身上有什么：有没有看清单。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单浮窗里。
+ *  左上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单浮窗里。
+ *  右上角 × 关掉卡片（不选了），点格子再打开。
  *  "能合成"下面是这件的详情（facts）：强化槽、属性、主动 / 被动说明；点进配件就换成配件的。
  *  配方放最上面：这件的图标在卡片顶上，换选中时配方也不会被长短不一的说明挤得上下跳
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
@@ -509,9 +506,22 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
   const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
   const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
   const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
+  // 右上角关掉卡片：不选了，点格子再打开
+  const close = el("button", {
+    type: "button",
+    class: "card-close",
+    title: "关掉配方卡片（点格子再打开）",
+    text: "×",
+    onclick: () => {
+      pick = null;
+      drill = { root: null, path: [] };
+      renderPanel(true);
+    },
+  });
   return el(
     "div",
     { class: "detail" },
+    close,
     add,
     crumbs,
     el(
@@ -529,25 +539,29 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
           "div",
           { class: "uses" },
           el("span", { class: "uses-label", text: "能合成" }),
-          uses.map((u) =>
-            el(
-              "button",
-              {
-                type: "button",
-                class: "use",
-                title: `看${name(u)}的配方`,
-                onclick: () => {
-                  // 从配件里点上来的（比如 极 › 臂甲 › 护腕 点"极"）也回到那件最上面
-                  drill = { root: u, path: [] };
-                  state.sel = u;
-                  save();
-                  renderPanel(true);
-                  // 矮屏格子要滚时，选中的那格可能在下面看不到
-                  $("panel-body").querySelector(".cell.sel")?.scrollIntoView({ block: "nearest" });
+          // 一行放不下时折到下一行，和第一件对齐，不跑到"能合成"底下
+          el(
+            "div",
+            { class: "uses-list" },
+            uses.map((u) =>
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "use",
+                  title: `看${name(u)}的配方`,
+                  onclick: () => {
+                    // 从配件里点上来的（比如 极 › 臂甲 › 护腕 点"极"）也回到那件最上面
+                    drill = { root: u, path: [] };
+                    pick = { hero, id: u };
+                    renderPanel(true);
+                    // 矮屏格子要滚时，选中的那格可能在下面看不到
+                    $("panel-body").querySelector(".cell.sel")?.scrollIntoView({ block: "nearest" });
+                  },
                 },
-              },
-              icon(u, "ic-sm"),
-              el("span", { text: name(u) }),
+                icon(u, "ic-sm"),
+                el("span", { text: name(u) }),
+              ),
             ),
           ),
         )
