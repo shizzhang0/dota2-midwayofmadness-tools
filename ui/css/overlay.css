@@ -62,7 +62,10 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 
 /* ---- 详情：配方下面，强化槽、属性、主动 / 被动，和游戏里鼠标移到物品上看到的一样；和配方之间一条线 ---- */
 .facts { margin-top: 10px; padding: 8px 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-.slots { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; color: #9a90aa; font-size: 11px; }
+.slots { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; color: #9a90aa; font-size: 11px; }
+.slots-in { display: flex; align-items: center; gap: 6px; }
+/* 限时特惠也可能刷出 / 只能从特惠刷到：强化槽右边一个红色小标签 */
+.offer-tag { padding: 0 6px; border: 1px solid rgba(224, 68, 58, 0.6); border-radius: 4px; background: rgba(224, 68, 58, 0.15); color: #ff8f84; line-height: 16px; cursor: help; }
 .pips { display: flex; gap: 3px; }
 .pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #f6c448; box-shadow: 0 0 3px rgba(246, 196, 72, 0.6); }
 .slots-n { color: #f6c448; font-weight: 600; }
@@ -125,18 +128,11 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
 .cell.sq .ic-cell { aspect-ratio: 1; }
 .cell:hover { border-color: rgba(246, 196, 72, 0.6); }
 .cell.sel { border-color: #f6c448; box-shadow: 0 0 0 1px #f6c448; }
-/* 限时特惠也可能刷出的：右上角折扣角标（ui/img/offer.svg，导出脚本从活动图标生成），不挡选中的金框 */
-.cell-offer { position: absolute; top: -5px; right: -5px; width: 15px; height: 15px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); pointer-events: none; }
 /* 矮屏（1366×768 这种）：一行 8 格，格子小一点，面板宽度不变。
    一行 7 格时最高的莉娜、剧毒术士 756px，屏幕高不到 945 时超过 80% 屏高要滚；
    2560×1440 缩放 150%（960 高）还是 7 格 */
 @media (max-height: 940px) {
   .grid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
-}
-/* "限时特惠"那组是可能刷到的，格子小一号：一行 9 格（矮屏 10 格），最多 15 件两行 */
-.grid.small { grid-template-columns: repeat(9, 1fr); gap: 5px; }
-@media (max-height: 940px) {
-  .grid.small { grid-template-columns: repeat(10, 1fr); gap: 4px; }
 }
 /* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
 .detail { padding: 6px 0 0; }
@@ -283,9 +279,6 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .crumb:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
 .crumb.cur { color: #e9e4f0; cursor: default; }
 .crumb-sep { color: #6f6680; }
-
-/* 配方卡片顶上那件也是限时特惠可能刷出的：图片右上角的折扣角标 */
-.offer-badge { position: absolute; top: -8px; right: -9px; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); cursor: help; }
 
 /* 池子里没有、配件凑齐自动合成的：配方下面一行说明 */
 .combo-note { margin: 8px 0 0; color: #9a90aa; font-size: 11px; text-align: center; }

@@ -13,7 +13,7 @@
  *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
  *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
  *  "有没有"只在清单里标，格子和配方都不标。
- *  限时特惠也可能刷出的挂折扣角标；只能从特惠拿到的（公共池里本英雄买不到、凑不出的，本英雄换成的专属整件，
+ *  限时特惠也可能刷出的，详情里强化槽右边挂"限时特惠"标签；只能从特惠拿到的（公共池里本英雄买不到、凑不出的，本英雄换成的专属整件，
  *  比如斧王的原力鞋）放在最后一组"限时特惠"：刷不刷得出来看运气、只能整件买，所以点开不画配方、不能加入清单。
  *  它们拆出来的配件（原力鞋里的原力法杖、望远镜里的以太透镜）买不到，不放。
  *  随便翻、随便查是桌面端的事。 */
@@ -316,7 +316,7 @@ function renderPanel(force = false) {
  *  中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
  *  只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）。
  *  再加上池子里没有、但不要卷轴、配件都买得到的（combo，凑齐自动合成），它们的配件都已经在格子里了。
- *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：格子里有的挂个角标；
+ *  offer：限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：详情里挂"限时特惠"标签；
  *  only：其中本英雄买不到、凑不出的（池子往下所有层都没有，也不是能凑出来的），放最后一组"限时特惠"。
  *  ids 是古董、装备两组的，只有这些能加入清单、算"能合成" */
 function grid(h) {
@@ -332,7 +332,7 @@ function grid(h) {
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((x) => x.ids.length);
   const ids = groups.flatMap((x) => x.ids);
-  if (only.size) groups.push({ ids: byCost(only), title: "限时特惠", note: "只能从特惠刷到，整件买", small: true });
+  if (only.size) groups.push({ ids: byCost(only), title: "限时特惠", note: "只能从特惠刷到，整件买" });
   return { groups, ids, main, combo, offer, only };
 }
 
@@ -341,9 +341,9 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).c
 
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
- *  groups：[{ ids, title?, note?, small? }]（small：格子小一号）；
+ *  groups：[{ ids, title?, note? }]；
  *  main：池子里的成品，没选过时只在这些里挑默认选中；combo：池子里没有、配件凑齐自动合成的；
- *  offer：限时特惠也可能刷出的（挂角标）；only：只能从特惠拿到的（"限时特惠"那组，不挂角标、不能加入清单）。
+ *  offer：限时特惠也可能刷出的（详情里挂标签）；only：只能从特惠拿到的（"限时特惠"那组，不能加入清单）。
  *  详情里列"能合成"看的是格子里除了 only 的所有东西（含中间件），按格子顺序 */
 function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
@@ -373,14 +373,12 @@ function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set
         },
       },
       icon(id, "ic-cell"),
-      // "限时特惠"那组整组都是，不挂
-      offer.has(id) && !only.has(id) ? el("img", { class: "cell-offer", src: "img/offer.svg", alt: "" }) : null,
     );
   const blocks = groups.flatMap((g, i) => [
     g.title
       ? el("div", { class: i ? "section-title sub" : "section-title" }, g.title, g.note ? el("span", { class: "st-note", text: g.note }) : null)
       : null,
-    el("div", { class: g.small ? "grid small" : "grid" }, g.ids.map(cell)),
+    el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
   // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
   return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets, combo, offer, only, hero, plan }) : null };
@@ -448,13 +446,7 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
   const top = el(
     "div",
     { class: "tbox root", title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-    el(
-      "span",
-      { class: "tic" },
-      icon(cur.id, "ic-root"),
-      // 限时特惠也可能刷出的：图片右上角挂折扣角标，和格子一样
-      offer.has(cur.id) ? el("img", { class: "offer-badge", src: "img/offer.svg", alt: "限时特惠", title: "限时特惠也可能刷出（打折）" }) : null,
-    ),
+    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
     el("span", { class: "tn", text: it.name }),
     it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
   );
@@ -540,12 +532,13 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
           uses.map((u) => el("span", { class: "use", title: name(u) }, icon(u, "ic-sm"), el("span", { text: name(u) }))),
         )
       : null,
-    facts(cur.id),
+    facts(cur.id, only.has(cur.id) ? "only" : offer.has(cur.id) ? "also" : null),
   );
 }
 
-/** 详情（游戏里鼠标移到物品上看到的那些）：强化槽、属性、主动 / 被动说明，和上面的配方之间一条线；什么都没有时是 null */
-function facts(id) {
+/** 详情（游戏里鼠标移到物品上看到的那些）：强化槽、属性、主动 / 被动说明，和上面的配方之间一条线；什么都没有时是 null。
+ *  offer："also"（限时特惠也可能刷出）、"only"（只能从限时特惠刷到）时强化槽右边挂"限时特惠"标签 */
+function facts(id, offer = null) {
   const it = item(id);
   const stats = it.stats || [];
   // "主动：xxx""被动：xxx"这种是小标题；空行只是分段，不画
@@ -553,17 +546,31 @@ function facts(id) {
     .split("\n")
     .filter((l) => l.trim())
     .map((l) => el("div", { class: /^(主动|被动|开关|使用|切换)：/.test(l) ? "dh" : "dl", text: l }));
-  if (!it.slots && !stats.length && !desc.length) return null;
+  if (!it.slots && !offer && !stats.length && !desc.length) return null;
+  const tag = offer
+    ? el("span", {
+        class: "offer-tag",
+        title: offer === "only" ? "只能从限时特惠刷到：整件买、打折" : "限时特惠也可能刷出这件（打折），平时也能买、能合成",
+        text: "限时特惠",
+      })
+    : null;
   return el(
     "div",
     { class: "facts" },
-    it.slots
+    it.slots || tag
       ? el(
           "div",
-          { class: "slots", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
-          el("span", { class: "slots-l", text: "强化槽" }),
-          el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
-          el("span", { class: "slots-n", text: String(it.slots) }),
+          { class: "slots" },
+          it.slots
+            ? el(
+                "span",
+                { class: "slots-in", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
+                el("span", { class: "slots-l", text: "强化槽" }),
+                el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
+                el("span", { class: "slots-n", text: String(it.slots) }),
+              )
+            : null,
+          tag,
         )
       : null,
     stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
