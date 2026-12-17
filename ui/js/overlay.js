@@ -528,36 +528,55 @@ function setPlan(hero, ids) {
   renderPanel(true);
 }
 
-/** 配装里每件拆到底：{ id, done } 或 { id, have: 身上用得上的, buy: 还要买的基础配件, scroll: 卷轴一共多少 }。
+/** 配装里每件拆开：{ id, done }（整件已经有了），或者
+ *  { id, top, scroll, groups }：top 是它直接要的、不用再拆的（身上有的那件、基础物品），scroll 是它自己的卷轴；
+ *  groups 是它直接要的中间件，每个一组：{ id, have: 身上用得上的, buy: 还要买的基础物品, scrolls: [[物品, 卷轴价]] }，
+ *  这一组里更深的中间件（法师克星里的坚韧球）不再单独分组，拆进来，卷轴也算进来。
  *  身上的东西每件只算一次，按配装的顺序先到先得；有几种配法时按身上配件最多的那种算（一样多就是游戏文件里第一种） */
 function planRows(plan) {
   const pool = new Map(owned);
+  const take = (n) => pool.set(n.id, pool.get(n.id) - 1);
   return plan.map((id) => {
     if (pool.get(id) > 0) {
       pool.set(id, pool.get(id) - 1);
       return { id, done: true };
     }
-    const have = [];
-    const buy = [];
-    let scroll = 0;
-    const walk = (n, top = false) => {
-      if (n.owned && !top) {
-        have.push(n.id);
-        pool.set(n.id, pool.get(n.id) - 1);
-      } else if (!n.children) buy.push(n.id);
+    const tree = buildTree(id, data.items, pool);
+    const top = [];
+    const groups = [];
+    for (const c of tree.children || []) {
+      if (c.owned) {
+        top.push({ id: c.id, own: true });
+        take(c);
+      } else if (!c.children) top.push({ id: c.id, own: false });
       else {
-        n.children.forEach((c) => walk(c));
-        scroll += n.scroll || 0;
+        const g = { id: c.id, have: [], buy: [], scrolls: [] };
+        const walk = (n) => {
+          if (n.owned) {
+            g.have.push(n.id);
+            take(n);
+          } else if (!n.children) g.buy.push(n.id);
+          else {
+            if (n.scroll) g.scrolls.push([n.id, n.scroll]);
+            n.children.forEach(walk);
+          }
+        };
+        walk(c);
+        groups.push(g);
       }
-    };
-    walk(buildTree(id, data.items, pool), true);
-    return { id, have, buy, scroll };
+    }
+    // 合不成的（阿哈利姆魔晶）：它自己就是要买的那件
+    if (!tree.children) top.push({ id, own: false });
+    return { id, top, scroll: tree.scroll || 0, groups };
   });
 }
 
-/** 配装卡片的内容：标题行，每件一块：图标、名字、拿掉；下面一件配件一个小块，只画图标，下面写单价
- *  （名字鼠标移上去看），已有的在前、绿框打勾写"已有"，同样的几件挨着；最后一块卷轴（这件所有卷轴加起来）。
- *  拆到底最多 9 块（亲王短刀），一件一行放得下。整件已经有了就只写"已合成" */
+/** 配装卡片的内容：标题行，每件一块（参照 midwaymadness.org 的合成清单，按中间件分组）：
+ *    图标 名字 [它直接要的：身上有的、基础物品] [它自己的卷轴]            ×
+ *      ↳ 中间件  [这一组拆到底的配件] [这一组的卷轴]
+ *  每张卷轴都在它那件所在的那一行，一组里有几张时合成一块、鼠标移上去写明细。
+ *  一件配件一个小块，只画图标、下面写单价（名字鼠标移上去看），已有的在前、绿框打勾写"已有"，同样的几件挨着。
+ *  一行最多：名字那行 4 块（阿哈利姆神杖），中间件那行 6 块（欺诈师斗篷），一行放得下。整件已经有了就只写"已合成" */
 function planCard(hero, plan) {
   if (!plan.length) return [];
   const same = (ids) => [...new Set(ids)].flatMap((id) => ids.filter((x) => x === id));
@@ -570,6 +589,13 @@ function planCard(hero, plan) {
       el("span", { class: "cp", text: own ? "已有" : it.cost ? String(it.cost) : "" }),
     );
   };
+  const scrollChip = (scrolls) => {
+    const sum = scrolls.reduce((s, [, v]) => s + v, 0);
+    const tip = scrolls.length > 1 ? `卷轴一共 ${sum} 金：${scrolls.map(([id, v]) => `${name(id)} ${v}`).join(" + ")}` : `${name(scrolls[0][0])}的卷轴 ${sum} 金`;
+    return el("span", { class: "chip scroll", title: tip }, el("img", { class: "ic-chip", src: "img/recipe.png", alt: "" }), el("span", { class: "cp", text: String(sum) }));
+  };
+  const chips = (have, buy, scrolls) =>
+    el("div", { class: "chips" }, same(have).map((id) => chip(id, true)), same(buy).map((id) => chip(id, false)), scrolls.length ? scrollChip(scrolls) : null);
   const blocks = planRows(plan).map((r, i) =>
     el(
       "div",
@@ -579,24 +605,24 @@ function planCard(hero, plan) {
         { class: "pb-head" },
         icon(r.id, "ic-pb"),
         el("span", { class: "pb-name", text: name(r.id) }),
-        r.done ? el("span", { class: "pb-done", text: "已合成 ✓" }) : null,
+        r.done
+          ? el("span", { class: "pb-done", text: "已合成 ✓" })
+          : chips(
+              r.top.filter((x) => x.own).map((x) => x.id),
+              r.top.filter((x) => !x.own).map((x) => x.id),
+              r.scroll ? [[r.id, r.scroll]] : [],
+            ),
         el("button", { type: "button", class: "pb-x", title: "从配装里拿掉", text: "×", onclick: () => setPlan(hero, plan.filter((_, j) => j !== i)) }),
       ),
       r.done
         ? null
-        : el(
-            "div",
-            { class: "chips" },
-            same(r.have).map((id) => chip(id, true)),
-            same(r.buy).map((id) => chip(id, false)),
-            r.scroll
-              ? el(
-                  "span",
-                  { class: "chip scroll", title: `卷轴一共 ${r.scroll} 金（这件和它的中间件合成时另付）` },
-                  el("img", { class: "ic-chip", src: "img/recipe.png", alt: "" }),
-                  el("span", { class: "cp", text: String(r.scroll) }),
-                )
-              : null,
+        : r.groups.map((g) =>
+            el(
+              "div",
+              { class: "grp" },
+              el("span", { class: "grp-l", title: name(g.id) }, icon(g.id, "ic-grp"), el("span", { text: name(g.id) })),
+              chips(g.have, g.buy, g.scrolls),
+            ),
           ),
     ),
   );
