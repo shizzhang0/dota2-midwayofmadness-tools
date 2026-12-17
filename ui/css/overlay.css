@@ -284,8 +284,10 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .combo-note { margin: 8px 0 0; color: #9a90aa; font-size: 11px; text-align: center; }
 
 /* 能合成 */
-.uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
-.uses-label { color: #9a90aa; font-size: 11px; }
-.use { display: inline-flex; align-items: center; gap: 4px; }
+.uses { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
+.uses-label { margin-right: 2px; color: #9a90aa; font-size: 11px; }
+/* 点一件就换成看那件：和上面的路径一样，鼠标移上去变金色 */
+.use { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 3px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.use:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
 .ic-sm { width: 24px; height: 17px; border-radius: 2px; }
 .ic-sm.sq { width: 17px; height: 17px; }
