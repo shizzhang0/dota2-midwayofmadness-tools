@@ -316,6 +316,9 @@ body.maximized .win-btn .i-restore { display: block; }
 .sec-hero:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 
 .aug-cols { columns: 430px auto; column-gap: 12px; }
+/* 奇遇的卡片内容短，窄一些、按格子排（分栏会把卡片挤在左边几栏），宽窗口一排放得下六个 NPC */
+.ev-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); align-items: start; gap: 12px; columns: auto; }
+.ev-cols .acard { margin: 0; }
 .acard {
   display: inline-block; /* 和 break-inside 一起，一张卡不会被拆到两栏 */
   width: 100%;
@@ -359,5 +362,8 @@ body.maximized .win-btn .i-restore { display: block; }
 .ev + .ev { border-top: 1px solid rgba(255, 255, 255, 0.07); }
 .ev-ic { flex: none; width: 30px; height: 30px; border-radius: 4px; background: var(--bg); object-fit: contain; }
 .ev-n { font-size: 13px; font-weight: 600; }
-.ev-l { color: var(--ok); font-size: 12.5px; }
+.ev-l { color: var(--ok); font-size: 12.5px; white-space: nowrap; }
 .ev-l.neg { color: var(--bad); }
+.ev-k { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.ev-grid { display: grid; grid-template-columns: max-content auto; gap: 1px 14px; }
+.ev-or { margin: 0 6px; color: var(--muted); font-size: 12px; }
