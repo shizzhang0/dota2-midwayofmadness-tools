@@ -330,29 +330,7 @@ def export_icons(game, items_out, heroes, defs, img_dir):
         for old in (img_dir / sub).glob("*.png"):
             if old not in written:
                 old.unlink()
-    if not export_offer_badge(game, img_dir / "offer.svg"):
-        missing.append("offer")
     return len(written), missing
-
-
-OFFER_ICON = "panorama/images/events/dark_carnival/pve/icons/upgrade_icons/extra_limited_offer.vsvg_c"
-
-
-def export_offer_badge(game, dst):
-    """覆盖层里"限时特惠也可能刷出"的角标。用活动"多一个限时特惠"升级图标的星形外框
-    （vsvg_c 里存的就是 SVG 原文），去掉中间的 +，改成红底白字 %，看着像折扣标"""
-    if OFFER_ICON not in game.vpk:
-        return False
-    m = re.search(r'<path d="(M[^"Z]*Z)', game.vpk.read(OFFER_ICON).decode("utf-8", "replace"))
-    if not m:
-        return False
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-           f'<path d="{m.group(1)}" fill="#e0443a"/>'
-           '<text x="12" y="16.3" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" '
-           'font-weight="800" fill="#fff">%</text></svg>\n')
-    if not dst.exists() or dst.read_text(encoding="utf-8") != svg:
-        dst.write_text(svg, encoding="utf-8", newline="\n")
-    return True
 
 
 def main():
