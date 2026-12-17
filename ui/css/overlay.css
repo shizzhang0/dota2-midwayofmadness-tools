@@ -53,26 +53,24 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 .panel-main { display: flex; flex-direction: column; width: 470px; max-height: 80vh; }
-/* 配方卡片：上面详情、下面配方，只有内容那么高，太高时自己滚。
+/* 配方卡片：上面配方、下面详情，只有内容那么高，太高时自己滚。
    配方里一行最多 5 格（狂战斧：坚韧球、阔剑、阔剑、压制之刃、卷轴），内容宽 340 */
 .panel-col { display: flex; flex-direction: column; width: 354px; max-height: 80vh; }
 .panel-side { position: relative; box-sizing: border-box; width: 100%; flex: none; max-height: 80vh; overflow: auto; padding: 4px 6px 8px; }
 .panel-side::-webkit-scrollbar, .plan-body::-webkit-scrollbar { width: 6px; }
 .panel-side::-webkit-scrollbar-thumb, .plan-body::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.18); }
 
-/* ---- 详情：强化槽和加入清单一行，下面属性、主动 / 被动，和游戏里鼠标移到物品上看到的一样；和配方之间一条线 ---- */
-.dbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; padding: 0 2px 0 4px; }
-.slots { display: flex; align-items: center; gap: 6px; color: #9a90aa; font-size: 11px; }
+/* ---- 详情：配方下面，强化槽、属性、主动 / 被动，和游戏里鼠标移到物品上看到的一样；和配方之间一条线 ---- */
+.facts { margin-top: 10px; padding: 8px 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.slots { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; color: #9a90aa; font-size: 11px; }
 .pips { display: flex; gap: 3px; }
 .pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #f6c448; box-shadow: 0 0 3px rgba(246, 196, 72, 0.6); }
 .slots-n { color: #f6c448; font-weight: 600; }
-.facts { padding: 5px 4px 0; }
 .facts .stats { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; color: #e9e4f0; font-size: 12px; }
-.facts .desc { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); color: #c9c1d6; font-size: 12px; line-height: 1.45; }
-.facts .desc:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.facts .desc { color: #c9c1d6; font-size: 12px; line-height: 1.45; }
+.facts .stats + .desc { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .desc .dh { margin-top: 5px; color: #f6c448; font-weight: 600; }
 .desc .dh:first-child { margin-top: 0; }
-.tree.sep { margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 
 /* ---- 清单浮窗：和面板分开，按住标题栏拖；收起时只剩标题栏 ---- */
 .plan-float { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; width: 354px; max-height: 80vh; }
@@ -199,9 +197,12 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .choice.stack .alt { flex-direction: column; align-items: center; }
 .choice.stack .or { padding: 0 0 1px; line-height: 13px; }
 
-/* 详情那一行右边：加入清单（满了变灰） */
+/* 配方卡片右上角：加入清单（满了变灰）。路径（往下点过时）两边让出按钮的位置，保持居中 */
 .add-plan {
-  flex: none;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
   padding: 2px 7px;
   border: 1px solid rgba(246, 196, 72, 0.5);
   border-radius: 5px;
@@ -213,6 +214,7 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 }
 .add-plan:hover { background: rgba(246, 196, 72, 0.2); }
 .add-plan:disabled { border-color: rgba(255, 255, 255, 0.15); background: none; color: #7d7390; cursor: default; }
+.detail:has(> .add-plan) .crumbs { padding: 0 88px; }
 
 /* ---- 清单卡片：每件一块，按中间件分组：名字那行放它直接要的和它自己的卷轴，下面每个中间件一行；
    一件配件一个小块：只画图标、下面写单价；已有的绿框打勾写"已有"（和格子一样） ---- */
