@@ -6,17 +6,17 @@
  *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
  *  小图标和面板的位置、展开状态、选中哪件都记在 localStorage。
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
- *  本英雄池子里的、只能从限时特惠格子换出来的（斧王的原力鞋这种），和合成它们要经过的中间件放在一起，
- *  按游戏的 IsAntique 分进古董或装备。
+ *  本英雄池子里的和合成它们要经过的中间件放在一起，按游戏的 IsAntique 分进古董或装备。
  *  选中那件的配方是挂在格子旁边的一张卡片，朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
  *  只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
  *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件），清单卡片接在配方卡片下面：每件拆到底，
  *  身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
  *  "有没有"只在清单里标，格子和配方都不标。
- *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
+ *  限时特惠不放：公共池是全英雄共用的；本英雄专属的整件（斧王的原力鞋、望远镜这种）刷不刷得出来看运气、只能整件买，
+ *  拆出来的配件（原力法杖、以太透镜）也买不到。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
-import { loadPools, isEventMap, ownedItems, buildTree, itemIcon, heroIcon } from "./pooldata.js";
+import { loadPools, isEventMap, ownedItems, buildTree, intermediatesOf, itemIcon, heroIcon } from "./pooldata.js";
 
 reportErrors();
 
@@ -256,24 +256,18 @@ function renderPanel(force = false) {
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
-  // 只能从限时特惠格子换出来的：池子里没有，特惠抽到 from 时本英雄拿到的是 to（斧王：原力法杖 → 原力鞋）
-  const via = {};
-  for (const [from, to] of Object.entries(h.offerUpgrades || {})) {
-    if (!h.antiques.includes(to) && !h.items.includes(to)) (via[to] ||= []).push(name(from));
-  }
-  const offerOnly = Object.keys(via);
-  const notes = Object.fromEntries(offerOnly.map((id) => [id, `只会从限时特惠刷出：抽到${via[id].join(" / ")}时换成这件`]));
-  // 中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排
-  const extra = [...offerOnly, ...h.intermediates];
+  // 中间件也分古董、装备（臂甲、仙灵饰品这些是古董），和池子里的放一起按价格排。
+  // 只从池子往下拆，不用导出的 intermediates（那份连特惠换来的整件也拆了）
+  const main = [...h.antiques, ...h.items];
+  const extra = intermediatesOf(main, data.items);
   const groups = [
     { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((g) => g.ids.length);
-  const main = [...h.antiques, ...h.items];
   // 清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
   const ids = groups.flatMap((g) => g.ids);
   const plan = (state.plans[hero] || []).filter((id) => ids.includes(id));
-  const { blocks, card } = shop(groups, { main, notes, hero, plan });
+  const { blocks, card } = shop(groups, { main, hero, plan });
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = !card;
@@ -296,9 +290,9 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).c
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
  *  groups：[{ ids, title? }]；
- *  main：池子里的成品，没选过时只在这些里挑默认选中；notes：物品 → 点开时图片角上挂的特惠说明。
+ *  main：池子里的成品，没选过时只在这些里挑默认选中。
  *  详情里列"能合成"看的是格子里的所有东西（含中间件），按格子顺序 */
-function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
+function shop(groups, { main = [], hero = null, plan = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
@@ -329,7 +323,7 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
   // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
-  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, note: notes[sel], hero, plan }) : null };
+  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, hero, plan }) : null };
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -341,7 +335,7 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
  *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单卡片里。
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
-function detail(id, { targets = [], note = null, hero = null, plan = [] } = {}) {
+function detail(id, { targets = [], hero = null, plan = [] } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
   const plainTree = (pid) => buildTree(pid, data.items, new Map());
   // 顺着点过的路径往下找；找不到（比如数据换了）就停在找得到的那层
@@ -392,13 +386,7 @@ function detail(id, { targets = [], note = null, hero = null, plan = [] } = {}) 
   const top = el(
     "div",
     { class: "tbox root", title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-    el(
-      "span",
-      { class: "tic" },
-      icon(cur.id, "ic-root"),
-      // 只能从限时特惠换出来的：图片右上角挂一个折扣角标，鼠标移上去看是哪件换的
-      note && trail.length === 1 ? el("img", { class: "offer-badge", src: "img/offer.svg", alt: "限时特惠", title: note }) : null,
-    ),
+    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
     el("span", { class: "tn", text: it.name }),
     it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
   );
