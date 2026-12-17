@@ -224,9 +224,10 @@ def ability_values(d):
     for k in TOP_LEVEL_VALUES:
         if isinstance(d.get(k), str):
             vals.setdefault(k.lower(), d[k])
-    # 多等级的写成 10/20/30，每级一样的只写一个；活动改的数有写成 4.000000 的，去掉多余的 0
+    # 多等级的写成 10/20/30，每级一样的只写一个。小数末尾的 0 去掉，和游戏里显示的一样：
+    # 3.0 → 3，0.50 → 0.5，活动改的 4.000000 → 4
     def num(s):
-        return f"{float(s):g}" if re.fullmatch(r"-?\d+\.\d{4,}", s) else s
+        return s.rstrip("0").rstrip(".") if re.fullmatch(r"-?\d*\.\d+", s) else s
 
     out = {}
     for k, v in vals.items():

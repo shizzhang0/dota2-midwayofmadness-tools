@@ -150,6 +150,8 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  /* 两行时两行一样长，不会剩一个字掉到第二行（Eul的神圣法 / 杖） */
+  text-wrap: balance;
   color: #cfc6dc;
   font-size: 11px;
   line-height: 1.25;

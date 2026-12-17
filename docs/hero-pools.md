@@ -31,7 +31,7 @@
 覆盖层配方卡片上面的详情用。
 
 - `stats`：物品数值（`AbilityValues`）里中文名以 + / - 开头的那几项；
-- `desc`：中文描述（`dota_tooltip_ability_<物品>_description`），`%数值%` 填好，小标题（主动：、被动：）单独一行；
+- `desc`：中文描述（`dota_tooltip_ability_<物品>_description`），`%数值%` 填好（小数末尾的 0 去掉，和游戏里一样：3.0 写成 3），小标题（主动：、被动：）单独一行；
 - `slots`：游戏文件里没直接写，按配方拆到底有几件基础物品算，基础物品自己 1 个（亲王短刀 8，护腕 2，闪烁匕首 1）。
   活动规则按配件给物品挂强化（`dark_carnival_game_mode.vdata_c` 的 `m_vecComponentItemAffixWeights`）；
   和 midwaymadness.org 实测的槽位数对过，114 件全对得上。阿哈利姆魔晶买了就吃掉，不导出。
