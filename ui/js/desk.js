@@ -435,7 +435,7 @@ function setAugTab(tab) {
   $("augs").scrollTop = 0;
 }
 
-/** 上面一排分类（每类后面是筛完剩几条），下面画当前这类 */
+/** 上面一排分类，下面画当前这类；这页不写条数 */
 function renderAugs() {
   const box = $("augs");
   if (!aug || aug instanceof Error) {
@@ -467,7 +467,6 @@ function renderAugs() {
           onclick: () => setAugTab(key),
         },
         label,
-        el("span", { class: "seg-n", text: String(models[key].count) }),
       ),
     ),
   );
@@ -476,7 +475,7 @@ function renderAugs() {
   $("hero-pick").classList.toggle("idle", !byHero);
   $("hero-pick").title = byHero ? "" : "这一类不分英雄";
   $("search").placeholder = AUG_SEARCH[tab] || "搜名字或效果";
-  $("tb-count").textContent = `${models[tab].count} 条`;
+  $("tb-count").textContent = "";
 
   const term = query.augments.trim();
   const s = data.source;

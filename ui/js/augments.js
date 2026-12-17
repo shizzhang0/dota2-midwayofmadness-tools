@@ -33,7 +33,7 @@ export function loadAugments() {
   return loading;
 }
 
-/** 每类筛完（英雄、搜索词）剩下的：{ 类: { count, view } }，view() 画出来 */
+/** 每类筛完（英雄、搜索词）剩下的：{ 类: { count, view } }，count 只用来判断是不是空的，view() 画出来 */
 export function augmentModels(ctx) {
   const term = ctx.term.trim().toLowerCase();
   const match = (...texts) => !term || texts.some((t) => t && t.toLowerCase().includes(term));
@@ -106,7 +106,6 @@ function heroView(ctx, sections) {
             heroIcon(ctx.data, hid) ? el("img", { src: heroIcon(ctx.data, hid), alt: "" }) : null,
             el("span", { text: ctx.data.heroes[hid].name }),
           ),
-          el("span", { class: "count", text: String(abilities.reduce((n, x) => n + x.augs.length, 0)) }),
         ),
         cards(abilities),
       ),
@@ -152,7 +151,7 @@ function souvenirView(ctx, groups) {
       el(
         "section",
         { class: "aug-sec" },
-        el("h3", {}, g.title, el("span", { class: "count", text: String(g.rows.reduce((n, r) => n + r.augs.length, 0)) })),
+        el("h3", {}, g.title),
         el(
           "div",
           { class: "aug-cols" },
@@ -182,7 +181,7 @@ function itemView(ctx, list) {
     legend(ctx),
     el(
       "div",
-      { class: "aug-cols" },
+      { class: "aug-grid" },
       list.map((x) =>
         card(
           ctx,
@@ -232,7 +231,7 @@ function eventView(list) {
     el("p", { class: "aug-intro", text: "活动里的 NPC 给的强化，只有一档。" }),
     el(
       "div",
-      { class: "aug-cols ev-cols" },
+      { class: "aug-grid narrow" },
       [...byNpc].map(([npc, byName]) =>
         el(
           "div",
@@ -240,7 +239,7 @@ function eventView(list) {
           el(
             "div",
             { class: "ac-h plain" },
-            el("span", { class: "ac-t" }, el("span", { class: "ac-n", text: npc }), el("span", { class: "count", text: String([...byName.values()].flat().length) })),
+            el("span", { class: "ac-t" }, el("span", { class: "ac-n", text: npc })),
           ),
           [...byName.values()].map(eventRow),
         ),
@@ -281,7 +280,7 @@ function eventRow(xs) {
     el(
       "div",
       { class: "ev-b" },
-      el("div", { class: "ev-n" }, x.name, xs.length > 1 ? el("span", { class: "ev-k", text: `${xs.length} 种` }) : null),
+      el("div", { class: "ev-n", text: x.name }),
       body,
     ),
   );
@@ -290,7 +289,7 @@ function eventRow(xs) {
 function toolView(list) {
   return [
     el("p", { class: "aug-intro", text: "对镶好的强化用的工具。标了限时特惠的会在限时特惠里刷出来。" }),
-    el("div", { class: "aug-cols" },
+    el("div", { class: "aug-grid" },
       list.map((x) =>
         el(
           "div",
