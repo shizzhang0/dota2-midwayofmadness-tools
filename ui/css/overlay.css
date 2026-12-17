@@ -104,6 +104,8 @@ body.hidden .fab, body.hidden .panel { opacity: 0; pointer-events: none; }
 .cell.sq .ic-cell { aspect-ratio: 1; }
 .cell:hover { border-color: rgba(246, 196, 72, 0.6); }
 .cell.sel { border-color: #f6c448; box-shadow: 0 0 0 1px #f6c448; }
+/* 限时特惠也可能刷出的：右上角折扣角标（ui/img/offer.svg，导出脚本从活动图标生成），不挡选中的金框 */
+.cell-offer { position: absolute; top: -5px; right: -5px; width: 15px; height: 15px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); pointer-events: none; }
 /* 矮屏（1366×768 这种）：一行 8 格，格子小一点，面板宽度不变。
    一行 7 格时最高的莉娜、剧毒术士 756px，屏幕高不到 945 时超过 80% 屏高要滚；
    2560×1440 缩放 150%（960 高）还是 7 格 */
@@ -253,6 +255,9 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .crumb:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
 .crumb.cur { color: #e9e4f0; cursor: default; }
 .crumb-sep { color: #6f6680; }
+
+/* 配方卡片顶上那件也是限时特惠可能刷出的：图片右上角的折扣角标 */
+.offer-badge { position: absolute; top: -8px; right: -9px; width: 20px; height: 20px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); cursor: help; }
 
 /* 池子里没有、配件凑齐自动合成的：配方下面一行说明 */
 .combo-note { margin: 8px 0 0; color: #9a90aa; font-size: 11px; text-align: center; }

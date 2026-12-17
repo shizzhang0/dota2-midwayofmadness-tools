@@ -263,6 +263,9 @@ function renderPanel(force = false) {
   const main = [...h.antiques, ...h.items];
   const combo = h.combinable || [];
   const extra = [...intermediatesOf(main, data.items), ...combo];
+  // 限时特惠也可能刷出的（公共特惠池，本英雄会换成专属版本的按换成的算）：不单独分组，格子和配方上挂个角标
+  const up = h.offerUpgrades || {};
+  const offer = new Set((data.shared?.offer || []).map((id) => up[id] || id));
   const groups = [
     { ids: byCost([...new Set([...h.antiques, ...extra.filter((id) => item(id).antique)])]), title: "古董" },
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
@@ -270,7 +273,7 @@ function renderPanel(force = false) {
   // 清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
   const ids = groups.flatMap((g) => g.ids);
   const plan = (state.plans[hero] || []).filter((id) => ids.includes(id));
-  const { blocks, card } = shop(groups, { main, combo, hero, plan });
+  const { blocks, card } = shop(groups, { main, combo, offer, hero, plan });
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = !card;
@@ -293,9 +296,10 @@ const byCost = (ids) => [...ids].sort((a, b) => (item(b).cost || 0) - (item(a).c
 
 /** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
  *  groups：[{ ids, title? }]；
- *  main：池子里的成品，没选过时只在这些里挑默认选中；combo：池子里没有、配件凑齐自动合成的。
+ *  main：池子里的成品，没选过时只在这些里挑默认选中；combo：池子里没有、配件凑齐自动合成的；
+ *  offer：限时特惠也可能刷出的（挂角标）。
  *  详情里列"能合成"看的是格子里的所有东西（含中间件），按格子顺序 */
-function shop(groups, { main = [], combo = [], hero = null, plan = [] } = {}) {
+function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const trees = new Map(ids.map((id) => [id, buildTree(id, data.items, owned)]));
   let sel = state.sel;
@@ -312,7 +316,7 @@ function shop(groups, { main = [], combo = [], hero = null, plan = [] } = {}) {
       {
         type: "button",
         class: `cell${id === sel ? " sel" : ""}`,
-        title: combo.includes(id) ? `${name(id)}（不在池子里，配件凑齐自动合成）` : name(id),
+        title: [name(id), combo.includes(id) ? "（不在池子里，配件凑齐自动合成）" : "", offer.has(id) ? "（限时特惠也可能刷出）" : ""].join(""),
         onclick: () => {
           state.sel = id;
           save();
@@ -320,13 +324,14 @@ function shop(groups, { main = [], combo = [], hero = null, plan = [] } = {}) {
         },
       },
       icon(id, "ic-cell"),
+      offer.has(id) ? el("img", { class: "cell-offer", src: "img/offer.svg", alt: "" }) : null,
     );
   const blocks = groups.flatMap((g, i) => [
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
   // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
-  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, combo, hero, plan }) : null };
+  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, combo, offer, hero, plan }) : null };
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -338,7 +343,7 @@ function shop(groups, { main = [], combo = [], hero = null, plan = [] } = {}) {
  *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单卡片里。
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
-function detail(id, { targets = [], combo = [], hero = null, plan = [] } = {}) {
+function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
   const plainTree = (pid) => buildTree(pid, data.items, new Map());
   // 顺着点过的路径往下找；找不到（比如数据换了）就停在找得到的那层
@@ -389,7 +394,13 @@ function detail(id, { targets = [], combo = [], hero = null, plan = [] } = {}) {
   const top = el(
     "div",
     { class: "tbox root", title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
+    el(
+      "span",
+      { class: "tic" },
+      icon(cur.id, "ic-root"),
+      // 限时特惠也可能刷出的：图片右上角挂折扣角标，和格子一样
+      offer.has(cur.id) ? el("img", { class: "offer-badge", src: "img/offer.svg", alt: "限时特惠", title: "限时特惠也可能刷出（打折）" }) : null,
+    ),
     el("span", { class: "tn", text: it.name }),
     it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
   );
