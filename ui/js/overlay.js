@@ -394,7 +394,7 @@ function shop(groups, { main = [], combo = [], offer = new Set(), only = new Set
  *  "能合成"下面是这件的详情（facts）：强化槽、属性、主动 / 被动说明；点进配件就换成配件的。
  *  配方放最上面：这件的图标在卡片顶上，换选中时配方也不会被长短不一的说明挤得上下跳
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
- *  各自按格子顺序（价格从高到低） */
+ *  各自按格子顺序（价格从高到低）；点一件就换成看那件，和点格子一样 */
 function detail(id, { targets = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
   if (drill.root !== id) drill = { root: id, path: [] };
   const plainTree = (pid) => buildTree(pid, data.items, new Map());
@@ -529,7 +529,27 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
           "div",
           { class: "uses" },
           el("span", { class: "uses-label", text: "能合成" }),
-          uses.map((u) => el("span", { class: "use", title: name(u) }, icon(u, "ic-sm"), el("span", { text: name(u) }))),
+          uses.map((u) =>
+            el(
+              "button",
+              {
+                type: "button",
+                class: "use",
+                title: `看${name(u)}的配方`,
+                onclick: () => {
+                  // 从配件里点上来的（比如 极 › 臂甲 › 护腕 点"极"）也回到那件最上面
+                  drill = { root: u, path: [] };
+                  state.sel = u;
+                  save();
+                  renderPanel(true);
+                  // 矮屏格子要滚时，选中的那格可能在下面看不到
+                  $("panel-body").querySelector(".cell.sel")?.scrollIntoView({ block: "nearest" });
+                },
+              },
+              icon(u, "ic-sm"),
+              el("span", { text: name(u) }),
+            ),
+          ),
         )
       : null,
     facts(cur.id, only.has(cur.id) ? "only" : offer.has(cur.id) ? "also" : null),
