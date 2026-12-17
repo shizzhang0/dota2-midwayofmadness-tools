@@ -10,9 +10,9 @@
  *  按游戏的 IsAntique 分进古董或装备。
  *  选中那件的配方是挂在格子旁边的一张卡片，朝屏幕中间那侧（面板在小图标右边就放右边，在左边就放左边），
  *  只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
- *  配方卡片上能把这件放进配装（每个英雄一份，最多 6 件），配装卡片接在配方卡片下面：每件拆到底，
+ *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件），清单卡片接在配方卡片下面：每件拆到底，
  *  身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
- *  "有没有"只在配装里标，格子和配方都不标。
+ *  "有没有"只在清单里标，格子和配方都不标。
  *  限时特惠是全英雄共用的池子，不是本英雄的东西，不放在这里。
  *  随便翻、随便查是桌面端的事。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
@@ -23,7 +23,7 @@ reportErrors();
 const STORE_KEY = "overlay.v1";
 const GAP = 8; // 面板和小图标之间
 const DRAG_PX = 4; // 按下后挪动超过这么多才算拖，不然算点
-const PLAN_MAX = 6; // 配装最多放几件，和物品栏一样
+const PLAN_MAX = 6; // 清单最多放几件，和物品栏一样
 
 let front = true;
 let lastAt = 0;
@@ -45,7 +45,7 @@ const state = {
   open: saved.open === true,
   // 选中的物品。以前分页时存的是 { 分页: 物品 }，取当时那页选的
   sel: typeof saved.sel === "string" ? saved.sel : typeof saved.sel?.[saved.tab] === "string" ? saved.sel[saved.tab] : null,
-  // 配装：英雄 → 放进去的物品，按放进去的顺序；同一件可以放几次
+  // 清单：英雄 → 放进去的物品，按放进去的顺序；同一件可以放几次
   plans: Object.fromEntries(
     Object.entries(saved.plans && typeof saved.plans === "object" ? saved.plans : {})
       .filter(([, ids]) => Array.isArray(ids))
@@ -146,7 +146,7 @@ let reported = "";
 function reportRects() {
   const rects = [];
   if (!document.body.classList.contains("hidden")) {
-    // 面板是三块：格子那块、配方卡片、配装卡片，中间、卡片下面的空处穿透到游戏
+    // 面板是三块：格子那块、配方卡片、清单卡片，中间、卡片下面的空处穿透到游戏
     for (const e of panel.hidden ? [fab] : [fab, panelMain, side, planBox]) {
       if (e.hidden) continue;
       const r = e.getBoundingClientRect();
@@ -270,7 +270,7 @@ function renderPanel(force = false) {
     { ids: byCost([...new Set([...h.items, ...extra.filter((id) => !item(id).antique)])]), title: "装备" },
   ].filter((g) => g.ids.length);
   const main = [...h.antiques, ...h.items];
-  // 配装里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改配装时去掉）
+  // 清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
   const ids = groups.flatMap((g) => g.ids);
   const plan = (state.plans[hero] || []).filter((id) => ids.includes(id));
   const { blocks, card } = shop(groups, { main, notes, hero, plan });
@@ -308,7 +308,7 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
     const pool = picks.length ? picks : ids;
     sel = pool.reduce((best, id) => (trees.get(id).value > trees.get(best).value ? id : best), pool[0]);
   }
-  // 格子不标有没有（看配装），只标选中的那件
+  // 格子不标有没有（看清单），只标选中的那件
   const cell = (id) =>
     el(
       "button",
@@ -337,8 +337,8 @@ function shop(groups, { main = [], notes = {}, hero = null, plan = [] } = {}) {
  *    ├ 几种配法都要的配件（同样的几件分开画、挨着放）
  *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"（按游戏文件里的顺序）
  *    └ 卷轴（要的话）
- *  只画怎么配，不看身上有什么：有没有看配装卡片。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  右上角一个按钮把正在看的这件放进配装（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在配装卡片里。
+ *  只画怎么配，不看身上有什么：有没有看清单卡片。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
+ *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单卡片里。
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, { targets = [], note = null, hero = null, plan = [] } = {}) {
@@ -358,20 +358,16 @@ function detail(id, { targets = [], note = null, hero = null, plan = [] } = {}) 
     renderPanel(true);
   };
 
-  const n = plan.filter((x) => x === cur.id).length; // 配装里已经放了几件这个
+  // 加没加过都一样写"加入清单"，点一次加一件；满了变灰
   const full = plan.length >= PLAN_MAX;
   const add =
     hero && targets.includes(cur.id)
       ? el("button", {
           type: "button",
-          class: `add-plan${n ? " in" : ""}`,
+          class: "add-plan",
           disabled: full ? "" : null,
-          title: full
-            ? `配装最多 ${PLAN_MAX} 件，先在下面拿掉一件`
-            : n
-              ? `配装里已经有 ${n} 件，再点一下再放一件；拿掉在下面点 ×`
-              : "放进配装：下面列出拆到底要哪些配件",
-          text: full ? "配装满了" : n ? `已放 ${n} · ＋1` : "＋ 配装",
+          title: full ? `清单最多 ${PLAN_MAX} 件，先在下面拿掉一件` : "加入清单：下面列出拆到底要哪些配件，点一次加一件",
+          text: "＋ 加入清单",
           onclick: () => setPlan(hero, [...plan, cur.id]),
         })
       : null;
@@ -517,9 +513,9 @@ function groupById(nodes) {
   return [...groups.values()];
 }
 
-// ---------------------------------------------------------------- 配装
+// ---------------------------------------------------------------- 清单
 
-/** 换这个英雄的配装，存起来重画 */
+/** 换这个英雄的清单，存起来重画 */
 function setPlan(hero, ids) {
   if (ids.length) state.plans[hero] = ids;
   else delete state.plans[hero];
@@ -527,11 +523,11 @@ function setPlan(hero, ids) {
   renderPanel(true);
 }
 
-/** 配装里每件拆开：{ id, done }（整件已经有了），或者
+/** 清单里每件拆开：{ id, done }（整件已经有了），或者
  *  { id, top, scroll, groups }：top 是它直接要的、不用再拆的（身上有的那件、基础物品），scroll 是它自己的卷轴；
  *  groups 是它直接要的中间件，每个一组：{ id, have: 身上用得上的, buy: 还要买的基础物品, scrolls: [[物品, 卷轴价]] }，
  *  这一组里更深的中间件（法师克星里的坚韧球）不再单独分组，拆进来，卷轴也算进来。
- *  身上的东西每件只算一次，按配装的顺序先到先得；有几种配法时按身上配件最多的那种算（一样多就是游戏文件里第一种） */
+ *  身上的东西每件只算一次，按清单的顺序先到先得；有几种配法时按身上配件最多的那种算（一样多就是游戏文件里第一种） */
 function planRows(plan) {
   const pool = new Map(owned);
   const take = (n) => pool.set(n.id, pool.get(n.id) - 1);
@@ -570,7 +566,7 @@ function planRows(plan) {
   });
 }
 
-/** 配装卡片的内容：标题行，每件一块（参照 midwaymadness.org 的合成清单，按中间件分组）：
+/** 清单卡片的内容：标题行，每件一块（参照 midwaymadness.org 的合成清单，按中间件分组）：
  *    图标 名字 [它直接要的：身上有的、基础物品] [它自己的卷轴]            ×
  *      ↳ 中间件  [这一组拆到底的配件] [这一组的卷轴]
  *  每张卷轴都在它那件所在的那一行，一组里有几张时合成一块、鼠标移上去写明细。
@@ -611,7 +607,7 @@ function planCard(hero, plan) {
               r.top.filter((x) => !x.own).map((x) => x.id),
               r.scroll ? [[r.id, r.scroll]] : [],
             ),
-        el("button", { type: "button", class: "pb-x", title: "从配装里拿掉", text: "×", onclick: () => setPlan(hero, plan.filter((_, j) => j !== i)) }),
+        el("button", { type: "button", class: "pb-x", title: "从清单里拿掉", text: "×", onclick: () => setPlan(hero, plan.filter((_, j) => j !== i)) }),
       ),
       r.done
         ? null
@@ -629,7 +625,7 @@ function planCard(hero, plan) {
     el(
       "div",
       { class: "plan-head" },
-      el("span", { class: "plan-title", text: "配装" }),
+      el("span", { class: "plan-title", text: "清单" }),
       el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
       el("button", { type: "button", class: "plan-clear", text: "清空", onclick: () => setPlan(hero, []) }),
     ),
