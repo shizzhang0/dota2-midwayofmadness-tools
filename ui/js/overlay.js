@@ -8,7 +8,7 @@
  *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
  *  本英雄池子里的、合成它们要经过的中间件，和池子里没有但配件凑齐会自动合成的（不要卷轴，比如矮人直升机的慧夜对剑）
  *  放在一起，按游戏的 IsAntique 分进古董或装备。
- *  选中那件的详情（强化槽、属性、主动 / 被动）和配方是挂在格子旁边的两张卡片，上下叠着，朝屏幕中间那侧
+ *  选中那件的详情（强化槽、属性、主动 / 被动）和配方是挂在格子旁边的一张卡片，上面详情、下面配方，朝屏幕中间那侧
  *  （面板在小图标右边就放右边，在左边就放左边），只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
  *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
  *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
@@ -63,7 +63,6 @@ const fab = $("fab");
 const panel = $("panel");
 const panelMain = $("panel-main");
 const col = $("panel-col");
-const info = $("panel-info");
 const side = $("panel-side");
 const planFloat = $("plan-float");
 const planHead = $("plan-head");
@@ -167,8 +166,8 @@ let reported = "";
 function reportRects() {
   const rects = [];
   if (!document.body.classList.contains("hidden")) {
-    // 面板是三块：格子那块、详情卡片、配方卡片，中间、卡片下面的空处穿透到游戏；清单浮窗另算，面板收起也在
-    for (const e of [fab, ...(panel.hidden ? [] : [panelMain, info, side]), planFloat]) {
+    // 面板是两块：格子那块、配方卡片，中间、卡片下面的空处穿透到游戏；清单浮窗另算，面板收起也在
+    for (const e of [fab, ...(panel.hidden ? [] : [panelMain, side]), planFloat]) {
       if (e.hidden) continue;
       const r = e.getBoundingClientRect();
       rects.push([r.left, r.top, r.width, r.height].map((v) => Math.round(v * devicePixelRatio)));
@@ -290,24 +289,18 @@ function renderPanel(force = false) {
   if (!h) {
     $("panel-who").replaceChildren(el("span", { class: "hero-name", text: "迷乱奇境" }));
     body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里显示它的古董、装备和合成路径。" : "池子数据还没读出来。" }));
-    info.replaceChildren();
     side.replaceChildren();
-    info.hidden = side.hidden = col.hidden = true;
+    side.hidden = col.hidden = true;
     place();
     return;
   }
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
-  const { blocks, card, cur } = shop(g.groups, { main: g.main, combo: g.combo, offer: g.offer, hero, plan });
+  const { blocks, card } = shop(g.groups, { main: g.main, combo: g.combo, offer: g.offer, hero, plan });
   body.replaceChildren(...blocks);
-  // 详情（属性、主动 / 被动、强化槽）跟着配方卡片顶上那件走，点进配件就换成配件的
-  const facts = cur ? infoCard(cur) : [];
-  info.replaceChildren(...facts);
-  info.hidden = !facts.length;
   side.replaceChildren(...(card ? [card] : []));
-  side.hidden = !card;
-  col.hidden = side.hidden && info.hidden;
+  side.hidden = col.hidden = !card;
   // "或"框：一行放得下就一行，放不下就一种配法一行，不要前两种一行、第三种掉到下一行
   for (const c of side.querySelectorAll(".choice")) {
     c.classList.remove("stack");
@@ -376,9 +369,8 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
     g.title ? el("div", { class: i ? "section-title sub" : "section-title", text: g.title }) : null,
     el("div", { class: "grid" }, g.ids.map(cell)),
   ]);
-  // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）；cur 是配方卡片顶上正在看的那件
-  const d = sel ? detail(sel, { targets: ids, combo, offer, hero, plan }) : null;
-  return { blocks: blocks.filter(Boolean), card: d?.card ?? null, cur: d?.cur ?? null };
+  // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
+  return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets: ids, combo, offer, hero, plan }) : null };
 }
 
 /** 选中那件的配方，只画一层，和游戏商店一样：
@@ -388,7 +380,7 @@ function shop(groups, { main = [], combo = [], offer = new Set(), hero = null, p
  *    └ 卷轴（要的话）
  *  只画怎么配，不看身上有什么：有没有看清单。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
  *  右上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，同一件可以放几次；拿掉在清单浮窗里。
- *  返回 { card, cur }：cur 是卡片顶上正在看的那件（点进配件就是配件），详情卡片跟着它
+ *  配方上面是这件的详情（facts）：强化槽和加入清单按钮一行，下面属性、主动 / 被动说明；点进配件就换成配件的
  *  下面再列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
  *  各自按格子顺序（价格从高到低） */
 function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, plan = [] } = {}) {
@@ -510,14 +502,17 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
   const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id));
   const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
   const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
-  const card = el(
+  const f = facts(cur.id);
+  const bar = f.slots || add ? el("div", { class: "dbar" }, f.slots ?? el("span"), add) : null;
+  return el(
     "div",
     { class: "detail" },
-    add,
     crumbs,
+    bar,
+    f.body,
     el(
       "div",
-      { class: "tree" },
+      { class: `tree${bar || f.body ? " sep" : ""}` },
       el("div", { class: "troot" }, top, kids.length ? el("div", { class: "kids" }, kids.map((k) => el("div", { class: "tnode" }, k))) : null),
     ),
     // 池子里没有的：说一下它是怎么来的
@@ -531,32 +526,37 @@ function detail(id, { targets = [], combo = [], offer = new Set(), hero = null, 
         )
       : null,
   );
-  return { card, cur: cur.id };
 }
 
-/** 详情卡片：强化槽、属性、主动 / 被动说明（游戏里鼠标移到物品上看到的那些）。什么都没有时返回空 */
-function infoCard(id) {
+/** 详情（游戏里鼠标移到物品上看到的那些）：slots 是强化槽那一小段，body 是属性和主动 / 被动说明；没有的是 null */
+function facts(id) {
   const it = item(id);
   const stats = it.stats || [];
-  if (!stats.length && !it.desc && !it.slots) return [];
   // "主动：xxx""被动：xxx"这种是小标题；空行只是分段，不画
   const desc = (it.desc || "")
     .split("\n")
     .filter((l) => l.trim())
     .map((l) => el("div", { class: /^(主动|被动|开关|使用|切换)：/.test(l) ? "dh" : "dl", text: l }));
-  return [
-    it.slots
+  return {
+    slots: it.slots
       ? el(
-          "div",
+          "span",
           { class: "slots", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
           el("span", { class: "slots-l", text: "强化槽" }),
           el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
           el("span", { class: "slots-n", text: String(it.slots) }),
         )
       : null,
-    stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
-    desc.length ? el("div", { class: "desc" }, desc) : null,
-  ].filter(Boolean);
+    body:
+      stats.length || desc.length
+        ? el(
+            "div",
+            { class: "facts" },
+            stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
+            desc.length ? el("div", { class: "desc" }, desc) : null,
+          )
+        : null,
+  };
 }
 
 /** 一个节点下一层的所有配件（几种配法都算），点开时按 id 找 */
