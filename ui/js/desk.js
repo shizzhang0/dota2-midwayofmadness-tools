@@ -272,17 +272,11 @@ function renderList() {
       el("div", { class: "dgrid" }, ids.map(cell)),
     );
   });
-  const s = data.source;
   // replaceChildren 会把 null 当成文字"null"，先滤掉
   const nodes = [
     ...blocks,
     any ? null : el("p", { class: "empty", text: term ? `没有名字里带"${query[state.page].trim()}"的` : "没有" }),
-    el("p", {
-      class: "hint",
-      text:
-        `数据来自本机游戏文件：Dota 版本 ${s.dotaVersion}（${s.versionDate}），模式 ${s.mode}。` +
-        (state.page === "items" ? "配方里要的中间件、能凑出来的是按配方推算的，游戏文件里没有直接写。" : ""),
-    }),
+    state.page === "items" ? el("p", { class: "hint", text: "配方里要的中间件、能凑出来的是按配方推算的，游戏文件里没有直接写。" }) : null,
   ];
   $("list").replaceChildren(...nodes.filter(Boolean));
 }
@@ -475,12 +469,10 @@ function renderAugs() {
   $("search").placeholder = AUG_SEARCH[tab] || "搜名字或效果";
 
   const term = query.augments.trim();
-  const s = data.source;
   box.replaceChildren(
     ...(models[tab].count
       ? models[tab].view()
       : [el("p", { class: "empty", text: term ? `没有带"${term}"的` : "没有" })]
     ).filter(Boolean),
-    el("p", { class: "hint", text: `数据来自本机游戏文件：Dota 版本 ${s.dotaVersion}（${s.versionDate}），模式 ${s.mode}。` }),
   );
 }

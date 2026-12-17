@@ -62,19 +62,7 @@ body { display: flex; flex-direction: column; }
   background: var(--accent);
 }
 
-.pill {
-  align-self: center;
-  margin: 0 10px 0 auto;
-  padding: 1px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.pill.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
-
-.win-btns { display: flex; }
+.win-btns { display: flex; margin-left: auto; }
 .win-btn {
   display: grid;
   place-items: center;

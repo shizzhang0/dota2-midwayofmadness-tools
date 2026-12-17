@@ -1,7 +1,7 @@
 # 英雄池子的数据
 
 桌面端（装备、纪念品两页）和覆盖层用的都是 `ui/data/hero-pools.json`，由 `tools/export_pools.py` 从本机游戏文件导出，跟着程序一起打包。
-游戏更新后重新跑一遍、提交新的 JSON。JSON 里记着导出时的 Dota 版本（`steam.inf` 的 ClientVersion），界面底部会显示。
+游戏更新后重新跑一遍、提交新的 JSON。JSON 里记着导出时的 Dota 版本（`steam.inf` 的 ClientVersion），界面上不显示。
 
 ## 数据从哪来
 
