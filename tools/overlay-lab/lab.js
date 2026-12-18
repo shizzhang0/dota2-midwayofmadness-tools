@@ -372,9 +372,16 @@ for (const [id, key] of [
   });
 }
 
-/** 通关记录在 localStorage 里（ui/js/fake.js），覆盖层收 storage 事件跟着变 */
+/** 成就记录在 localStorage 里（ui/js/fake.js），覆盖层收 storage 事件跟着变。只动英雄那项，纪念品不管 */
 function setClears(ids) {
-  localStorage.setItem("clears.v1", JSON.stringify([...ids].sort()));
+  let c = null;
+  try {
+    c = JSON.parse(localStorage.getItem("clears.v1"));
+  } catch {
+    // 当空的
+  }
+  if (!c || Array.isArray(c)) c = { heroes: [], souvenirs: [] };
+  localStorage.setItem("clears.v1", JSON.stringify({ ...c, heroes: [...ids].sort() }));
 }
 $("clearsall").addEventListener("click", () => setClears(Object.keys(data.heroes)));
 $("clearsnone").addEventListener("click", () => setClears([]));
