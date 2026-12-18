@@ -13,6 +13,8 @@
  *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
  *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
  *  "有没有"只在清单里标，格子和配方都不标。
+ *  选人界面（还没选定英雄）时，木偶王通关过的英雄（桌面端标的，clears.js）在游戏的头像上画一个金色 ✓，
+ *  位置按游戏的选人界面布局算（heroselect.js），不吃鼠标，点头像照常选人。
  *  限时特惠也可能刷出的，详情里强化槽右边挂"限时特惠"标签；只能从特惠拿到的（公共池里本英雄买不到、凑不出的，本英雄换成的专属整件，
  *  比如斧王的原力鞋）放在最后一组"限时特惠"：刷不刷得出来看运气、只能整件买，所以点开不画配方、不能加入清单。
  *  它们拆出来的配件（原力鞋里的原力法杖、望远镜里的以太透镜）买不到，不放。
@@ -21,6 +23,8 @@ import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, heroGrid, heroIcon } from "./pooldata.js";
 import { el } from "./dom.js";
 import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
+import { watchClears } from "./clears.js";
+import { heroCardRects } from "./heroselect.js";
 
 reportErrors();
 
@@ -34,6 +38,8 @@ let lastAt = 0;
 let last = null;
 let data = null;
 let owned = new Map();
+let cleared = new Set(); // 木偶王通关过的英雄
+let marksShown = ""; // 上次画 ✓ 用的屏幕大小 + 英雄，没变就不重画
 let shown = ""; // 上次画面板用的英雄 + 物品，没变就不重画
 // 格子里选中的那件（配方卡片看的就是它）：{ hero, id }；null = 没选，不出卡片。
 // 不存 localStorage：程序刚开、换了英雄都是不选的，点格子才出卡片，卡片右上角 × 关掉
@@ -102,6 +108,36 @@ function visible() {
 function update() {
   document.body.classList.toggle("hidden", !visible());
   reportRects();
+  renderMarks();
+}
+
+/** 选人界面上、还没选定英雄时，在通关过的英雄头像右上角画 ✓。选定那一刻 GSI 的 hero 段才有名字，游戏的头像那排也同时收起 */
+function renderMarks() {
+  const picking = visible() && last.map.game_state === "DOTA_GAMERULES_STATE_HERO_SELECTION" && !last.hero?.name;
+  const dpr = devicePixelRatio;
+  const key = picking && data && cleared.size ? `${innerWidth}x${innerHeight}@${dpr}|${[...cleared].sort()}` : "";
+  if (key === marksShown) return;
+  marksShown = key;
+  const rects = key && heroCardRects(data.heroes, Math.round(innerWidth * dpr), Math.round(innerHeight * dpr));
+  if (!rects) {
+    $("clears").replaceChildren();
+    return;
+  }
+  const marks = [...cleared]
+    .filter((id) => rects.has(id))
+    .map((id) => {
+      const r = rects.get(id);
+      const size = Math.round(Math.min(r.w * 0.36, r.h * 0.3));
+      const inset = Math.max(2, Math.round(size * 0.12));
+      const css = (v) => `${v / dpr}px`;
+      return el("img", {
+        class: "clear-mark",
+        src: "img/cleared.svg",
+        alt: "",
+        style: `left:${css(r.x + r.w - size - inset)};top:${css(r.y + inset)};width:${css(size)};height:${css(size)}`,
+      });
+    });
+  $("clears").replaceChildren(...marks);
 }
 
 /** 面板开在小图标哪一边 */
@@ -256,6 +292,7 @@ new ResizeObserver(placePlan).observe(planFloat);
 window.addEventListener("resize", () => {
   place();
   placePlan();
+  renderMarks();
 });
 
 // ---------------------------------------------------------------- 内容
@@ -551,6 +588,12 @@ listen("gsi", (p) => {
 loadPools().then((d) => {
   data = d;
   renderPanel(true);
+  renderMarks();
+});
+
+watchClears((s) => {
+  cleared = s;
+  renderMarks();
 });
 
 panel.hidden = !state.open;

@@ -1,6 +1,8 @@
 /** 桌面端：百科，什么都能查，不跟着对局走（按当前英雄、身上装备筛选是覆盖层的事）。
  *
  *  标题栏上三页：装备、纪念品、强化词条。三页上面一排选英雄（默认全部英雄）、搜索。
+ *  选英雄的头像墙也用来记木偶王（N5）通关过的英雄：通关的头像右上角一个金色 ✓，打开"标记木偶王通关"后点头像打勾 / 取消；
+ *  覆盖层在游戏选人界面的头像上画同样的 ✓（clears.js）。
  *  装备、纪念品：左边按组列格子，右边是点中那件的卡片：装备页和覆盖层同一张配方卡片（itemcard.js），
  *  下面再列哪些英雄刷得到；纪念品页是图标、名字、效果，下面列专属谁、哪些英雄的池子里有。
  *  强化词条：再分六类（augments.js），一个技能（一件纪念品）一张卡，四档数值排成四列。
@@ -9,6 +11,7 @@ import { el } from "./dom.js";
 import { loadPools, heroIcon, heroGrid, byCost } from "./pooldata.js";
 import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
 import { TABS, loadAugments, augmentModels } from "./augments.js";
+import { watchClears, toggleClear, mergeClears, exportClears } from "./clears.js";
 
 const STORE_KEY = "desk.v1";
 const PAGES = ["items", "souvenirs", "augments"];
@@ -33,6 +36,9 @@ const query = { items: "", souvenirs: "", augments: "" };
 const pick = { items: null, souvenirs: null };
 /** 配方卡片往下点到哪了（itemcard.js 换了物品会自己回到第一层） */
 const drill = { root: null, path: [] };
+/** 木偶王通关过的英雄（clears.js）；marking = 头像墙在标记模式（点头像是打勾 / 取消，不是选英雄），收起头像墙就退出 */
+let cleared = new Set();
+let marking = false;
 
 const item = (id) => data.items[id] || { name: id };
 const name = (id) => item(id).name;
@@ -135,8 +141,9 @@ function buildPicker() {
   const tile = ([id, h]) =>
     el(
       "button",
-      { type: "button", class: `hero-tile attr-${h.attr}`, "data-id": id, title: h.name, "aria-label": h.name, onclick: () => setHero(id) },
+      { type: "button", class: `hero-tile attr-${h.attr}`, "data-id": id, "aria-label": h.name, onclick: () => (marking ? mark(id) : setHero(id)) },
       heroIcon(data, id) ? el("img", { src: heroIcon(data, id), alt: "" }) : el("span", { text: h.name }),
+      el("img", { class: "ht-clear", src: "img/cleared.svg", alt: "" }),
     );
   const rows = ATTR_ORDER.map((a) => heroes.filter(([, h]) => (h.attr || "") === a))
     .filter((list) => list.length)
@@ -148,7 +155,33 @@ function buildPicker() {
         el("div", { class: "hp-tiles" }, list.map(tile)),
       ),
     );
-  pop.replaceChildren(el("button", { type: "button", class: "hp-all", "data-id": "", text: "全部英雄", onclick: () => setHero(null) }), ...rows);
+  const file = el("input", { type: "file", accept: ".json,application/json", hidden: "", onchange: () => importFile(file) });
+  const foot = el(
+    "div",
+    { class: "hp-foot" },
+    el("button", {
+      type: "button",
+      class: "hp-mark",
+      id: "hp-mark",
+      title: "在木偶王或更高难度下打通过的英雄。游戏把这项进度存在 V 社服务器上，读不到，只能自己标；游戏选人界面的头像上也会画 ✓",
+      onclick: () => setMarking(!marking),
+    }),
+    el("span", { class: "hp-tip", id: "hp-tip", text: "点头像打勾，再点一下取消" }),
+    el("span", { class: "hp-gap" }),
+    el("button", { type: "button", class: "hp-io", text: "导出", title: "通关记录存一份到“下载”文件夹", onclick: exportFile }),
+    el("button", { type: "button", class: "hp-io", text: "导入", title: "从导出的文件读回来，合并进现有记录（不删）", onclick: () => file.click() }),
+    file,
+  );
+  pop.replaceChildren(
+    el("button", { type: "button", class: "hp-all", "data-id": "", text: "全部英雄", onclick: () => setHero(null) }),
+    ...rows,
+    foot,
+    el("p", { class: "hp-msg", id: "hp-msg", hidden: "" }),
+  );
+  watchClears((s) => {
+    cleared = s;
+    renderTiles();
+  });
 
   $("hero-btn").addEventListener("click", () => (pop.hidden ? openPicker() : closePicker()));
   $("hero-clear").addEventListener("click", () => setHero(null));
@@ -169,6 +202,68 @@ function openPicker() {
 function closePicker() {
   $("hero-pop").hidden = true;
   $("hero-btn").setAttribute("aria-expanded", "false");
+  if (!marking && $("hp-msg")?.hidden !== false) return;
+  setMarking(false);
+  $("hp-msg").hidden = true;
+}
+
+function setMarking(on) {
+  marking = on;
+  renderTiles();
+}
+
+function mark(id) {
+  toggleClear(id).catch((e) => say(`没存上：${e}`, true));
+}
+
+/** 头像上的 ✓、提示，和标记模式的样子 */
+function renderTiles() {
+  const pop = $("hero-pop");
+  pop.classList.toggle("marking", marking);
+  $("hp-mark").textContent = marking ? "标完了" : "标记木偶王通关";
+  $("hp-mark").setAttribute("aria-pressed", String(marking));
+  $("hp-tip").hidden = !marking;
+  for (const t of pop.querySelectorAll(".hero-tile")) {
+    const done = cleared.has(t.dataset.id);
+    const n = data.heroes[t.dataset.id].name;
+    t.classList.toggle("cleared", done);
+    t.title = marking ? `${n}：点一下${done ? "取消" : "标为"}木偶王通关` : done ? `${n} · 木偶王已通关` : n;
+  }
+}
+
+/** 头像墙底下的一行消息（导出到哪了、导入了几个、出错） */
+function say(text, bad = false) {
+  const m = $("hp-msg");
+  m.textContent = text;
+  m.classList.toggle("bad", bad);
+  m.hidden = false;
+}
+
+function exportFile() {
+  exportClears().then(
+    (path) => say(`已导出到 ${path}`),
+    (e) => say(`导出失败：${e}`, true),
+  );
+}
+
+/** 导出的文件（{ heroes: [...] }），或者直接一个数组；只认得这份数据里有的英雄，合并进来 */
+function importFile(input) {
+  const f = input.files[0];
+  input.value = "";
+  if (!f) return;
+  f.text()
+    .then((text) => {
+      const doc = JSON.parse(text);
+      const list = Array.isArray(doc) ? doc : doc?.heroes;
+      const ids = (Array.isArray(list) ? list : []).filter((id) => typeof id === "string" && data.heroes[id]);
+      if (!ids.length) {
+        say("文件里没有认得的英雄", true);
+        return;
+      }
+      const fresh = ids.some((id) => !cleared.has(id));
+      return mergeClears(ids).then(() => say(fresh ? "已导入，合并进现有记录" : "文件里的都已经标过了"));
+    })
+    .catch((e) => say(`导入失败：${e instanceof SyntaxError ? "不是导出的那种文件" : e}`, true));
 }
 
 function renderPicker() {

@@ -21,6 +21,7 @@ const ALL_SLOTS = SLOT_GROUPS.flatMap(([, s]) => s);
 /** 覆盖层窗口铺满主显示器，大小是物理分辨率除以 Windows 缩放 */
 const RESOLUTIONS = [
   { id: "1080", label: "1920×1080", w: 1920, h: 1080 },
+  { id: "1600", label: "2560×1600，缩放 100%", w: 2560, h: 1600 },
   { id: "1440-150", label: "2560×1440，缩放 150%", w: 1707, h: 960 },
   { id: "1440", label: "2560×1440，缩放 100%", w: 2560, h: 1440 },
   { id: "2160-150", label: "3840×2160，缩放 150%", w: 2560, h: 1440 },
@@ -41,6 +42,7 @@ const state = {
   front: saved.front ?? true,
   event: saved.event ?? true,
   feed: saved.feed ?? true,
+  picking: saved.picking === true, // 选人界面：game_state 是 HERO_SELECTION，hero 段只有 id: 0
   hero: typeof saved.hero === "string" ? saved.hero : "",
   items: saved.items && typeof saved.items === "object" ? saved.items : {}, // 格子 → 物品
   res: RESOLUTIONS.some((r) => r.id === saved.res) ? saved.res : "1080",
@@ -95,9 +97,9 @@ function packet() {
   return {
     provider: { name: "Dota 2", appid: 570, timestamp: Math.floor(Date.now() / 1000) },
     map: state.event
-      ? { name: "camp", matchid: "0", game_state: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS", customgamename: EVENT_MAP }
+      ? { name: "camp", matchid: "0", game_state: state.picking ? "DOTA_GAMERULES_STATE_HERO_SELECTION" : "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS", customgamename: EVENT_MAP }
       : { name: "start", matchid: "0", game_state: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS" },
-    hero: state.hero ? { name: state.hero } : { id: 0 }, // 没选英雄时 GSI 的 hero 段只有 id: 0
+    hero: state.hero && !state.picking ? { name: state.hero } : { id: 0 }, // 没选定英雄时 GSI 的 hero 段只有 id: 0
     items,
   };
 }
@@ -207,7 +209,11 @@ function renderStatus() {
     text = gone < STALE_MS ? `停止推数据 ${Math.round(gone / 1000)} 秒，到 15 秒覆盖层会藏起来` : "覆盖层藏着：收不到数据（断开了）";
     if (gone < STALE_MS) cls = "warn";
   } else {
-    text = state.hero ? `覆盖层显示中：${data?.heroes[state.hero]?.name || state.hero}` : "覆盖层显示中（还没选英雄）";
+    text = state.picking
+      ? "覆盖层显示中：选人界面"
+      : state.hero
+        ? `覆盖层显示中：${data?.heroes[state.hero]?.name || state.hero}`
+        : "覆盖层显示中（还没选英雄）";
     cls = "on";
   }
   $("status").textContent = text;
@@ -263,6 +269,7 @@ function renderSide() {
   $("front").checked = state.front;
   $("event").checked = state.event;
   $("feed").checked = state.feed;
+  $("picking").checked = state.picking;
   $("hero").value = state.hero;
   $("res").value = state.res;
   $("actual").checked = state.actual;
@@ -357,12 +364,20 @@ for (const [id, key] of [
   ["front", "front"],
   ["event", "event"],
   ["feed", "feed"],
+  ["picking", "picking"],
 ]) {
   $(id).addEventListener("change", () => {
     state[key] = $(id).checked;
     changed();
   });
 }
+
+/** 通关记录在 localStorage 里（ui/js/fake.js），覆盖层收 storage 事件跟着变 */
+function setClears(ids) {
+  localStorage.setItem("clears.v1", JSON.stringify([...ids].sort()));
+}
+$("clearsall").addEventListener("click", () => setClears(Object.keys(data.heroes)));
+$("clearsnone").addEventListener("click", () => setClears([]));
 
 $("hero").addEventListener("change", () => {
   state.hero = $("hero").value;

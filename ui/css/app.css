@@ -180,6 +180,30 @@ body.maximized .win-btn .i-restore { display: block; }
 .hero-tile::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--attr); }
 .hero-tile:hover { opacity: 1; }
 .hero-tile.active { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* 木偶王通关过的：右上角金色 ✓。标记模式下没通关的压暗，一眼看出还差谁 */
+.hero-tile .ht-clear { position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)); visibility: hidden; }
+.hero-tile.cleared .ht-clear { visibility: visible; }
+.hero-pop.marking .hero-tile { opacity: 0.35; }
+.hero-pop.marking .hero-tile.cleared { opacity: 1; }
+.hero-pop.marking .hero-tile:hover { opacity: 0.85; border-color: var(--accent); }
+
+.hp-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.hp-mark, .hp-io {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.hp-mark:hover, .hp-io:hover { border-color: var(--accent); color: var(--accent); }
+.hp-mark[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); color: var(--accent); }
+.hp-tip { color: var(--muted); font-size: 12px; }
+.hp-gap { flex: 1; }
+.hp-msg { max-width: 600px; margin: 6px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.hp-msg.bad { color: var(--bad); }
 
 .browse { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
 .list { min-height: 0; overflow: auto; padding: 2px 16px 16px; }

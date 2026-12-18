@@ -2,13 +2,35 @@
  *  - 直接打开 overlay.html / index.html：自己造数据，一秒一包，时钟往前走
  *  - 被覆盖层测试台（tools/overlay-lab/）用 iframe 嵌着、地址带 `?lab`：数据由测试台发进来，
  *    覆盖层报给 Rust 的"吃鼠标的区域"改成发回测试台，在那边画出来
- *  只有 GSI 配置里开着的那几段：provider、map、hero、items（见 src-tauri/src/gsicfg.rs）。 */
+ *  只有 GSI 配置里开着的那几段：provider、map、hero、items（见 src-tauri/src/gsicfg.rs）。
+ *  通关记录（clears.js）存在 localStorage，同源的页面（桌面端、测试台、测试台里的覆盖层）共用一份。 */
 
 const lab = window.parent !== window && new URLSearchParams(location.search).has("lab");
 
 /** 发给测试台。只发给同源的上层页面 */
 function toLab(msg) {
   window.parent.postMessage(msg, location.origin);
+}
+
+const CLEARS_KEY = "clears.v1";
+const clearsSubs = new Set();
+
+function fakeClears() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLEARS_KEY));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 浏览器里"导出"就是下载一个文件 */
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 export function fakeInvoke(cmd, args) {
@@ -22,6 +44,17 @@ export function fakeInvoke(cmd, args) {
       };
     case "dota_front":
       return true; // 测试台模式下真正的值随后由测试台发过来
+    case "get_clears":
+      return fakeClears();
+    case "set_clears": {
+      const heroes = [...new Set(args?.heroes || [])].sort();
+      localStorage.setItem(CLEARS_KEY, JSON.stringify(heroes));
+      for (const cb of clearsSubs) cb(heroes); // 别的页面收 storage 事件
+      return heroes;
+    }
+    case "export_clears":
+      download("迷乱奇境通关记录.json", JSON.stringify({ version: 1, heroes: fakeClears() }, null, 2));
+      return "浏览器的下载文件夹";
     case "set_hit_rects":
       if (lab) toLab({ type: "hit-rects", rects: args?.rects || [], dpr: devicePixelRatio });
       return null;
@@ -31,6 +64,13 @@ export function fakeInvoke(cmd, args) {
 }
 
 export function fakeListen(event, cb) {
+  if (event === "clears") {
+    clearsSubs.add(cb);
+    window.addEventListener("storage", (e) => {
+      if (e.key === CLEARS_KEY) cb(fakeClears());
+    });
+    return;
+  }
   if (lab) {
     window.addEventListener("message", (e) => {
       if (e.origin !== location.origin || e.source !== window.parent) return;
