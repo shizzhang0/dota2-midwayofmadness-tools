@@ -3,7 +3,7 @@
  *  - 被覆盖层测试台（tools/overlay-lab/）用 iframe 嵌着、地址带 `?lab`：数据由测试台发进来，
  *    覆盖层报给 Rust 的"吃鼠标的区域"改成发回测试台，在那边画出来
  *  只有 GSI 配置里开着的那几段：provider、map、hero、items（见 src-tauri/src/gsicfg.rs）。
- *  通关记录（clears.js）存在 localStorage，同源的页面（桌面端、测试台、测试台里的覆盖层）共用一份。 */
+ *  成就记录（clears.js）存在 localStorage，同源的页面（桌面端、测试台、测试台里的覆盖层）共用一份。 */
 
 const lab = window.parent !== window && new URLSearchParams(location.search).has("lab");
 
@@ -15,13 +15,17 @@ function toLab(msg) {
 const CLEARS_KEY = "clears.v1";
 const clearsSubs = new Set();
 
+/** { heroes, souvenirs }；最早只存英雄时是一个数组 */
 function fakeClears() {
+  let v = null;
   try {
-    const v = JSON.parse(localStorage.getItem(CLEARS_KEY));
-    return Array.isArray(v) ? v : [];
+    v = JSON.parse(localStorage.getItem(CLEARS_KEY));
   } catch {
-    return [];
+    // 当空的
   }
+  if (Array.isArray(v)) v = { heroes: v };
+  const list = (x) => (Array.isArray(x) ? x : []);
+  return { heroes: list(v?.heroes), souvenirs: list(v?.souvenirs) };
 }
 
 /** 浏览器里"导出"就是下载一个文件 */
@@ -47,13 +51,14 @@ export function fakeInvoke(cmd, args) {
     case "get_clears":
       return fakeClears();
     case "set_clears": {
-      const heroes = [...new Set(args?.heroes || [])].sort();
-      localStorage.setItem(CLEARS_KEY, JSON.stringify(heroes));
-      for (const cb of clearsSubs) cb(heroes); // 别的页面收 storage 事件
-      return heroes;
+      const c = fakeClears();
+      for (const k of ["heroes", "souvenirs"]) if (Array.isArray(args?.[k])) c[k] = [...new Set(args[k])].sort();
+      localStorage.setItem(CLEARS_KEY, JSON.stringify(c));
+      for (const cb of clearsSubs) cb(c); // 别的页面收 storage 事件
+      return c;
     }
     case "export_clears":
-      download("迷乱奇境通关记录.json", JSON.stringify({ version: 1, heroes: fakeClears() }, null, 2));
+      download("迷乱奇境成就记录.json", JSON.stringify({ version: 1, ...fakeClears() }, null, 2));
       return "浏览器的下载文件夹";
     case "set_hit_rects":
       if (lab) toLab({ type: "hit-rects", rects: args?.rects || [], dpr: devicePixelRatio });

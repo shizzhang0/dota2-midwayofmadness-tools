@@ -180,30 +180,6 @@ body.maximized .win-btn .i-restore { display: block; }
 .hero-tile::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--attr); }
 .hero-tile:hover { opacity: 1; }
 .hero-tile.active { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-/* 木偶王通关过的：右上角金色 ✓。标记模式下没通关的压暗，一眼看出还差谁 */
-.hero-tile .ht-clear { position: absolute; top: 2px; right: 2px; width: 13px; height: 13px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)); visibility: hidden; }
-.hero-tile.cleared .ht-clear { visibility: visible; }
-.hero-pop.marking .hero-tile { opacity: 0.35; }
-.hero-pop.marking .hero-tile.cleared { opacity: 1; }
-.hero-pop.marking .hero-tile:hover { opacity: 0.85; border-color: var(--accent); }
-
-.hp-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.hp-mark, .hp-io {
-  padding: 3px 12px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.hp-mark:hover, .hp-io:hover { border-color: var(--accent); color: var(--accent); }
-.hp-mark[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); color: var(--accent); }
-.hp-tip { color: var(--muted); font-size: 12px; }
-.hp-gap { flex: 1; }
-.hp-msg { max-width: 600px; margin: 6px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.hp-msg.bad { color: var(--bad); }
 
 .browse { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
 .list { min-height: 0; overflow: auto; padding: 2px 16px 16px; }
@@ -305,9 +281,55 @@ body.maximized .win-btn .i-restore { display: block; }
 .t2 { --tier: #c784f8; }
 .t3 { --tier: #f6c448; }
 
-.augs { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
-.augs::-webkit-scrollbar { width: 8px; }
-.augs::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
+.augs, .achv { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.augs::-webkit-scrollbar, .achv::-webkit-scrollbar { width: 8px; }
+.augs::-webkit-scrollbar-thumb, .achv::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
+
+/* ---- 成就：木偶王通关的英雄、收集过的纪念品，点一下打勾；没打勾的压暗，打了勾的右上角金色 ✓ ---- */
+.achv-tools { display: flex; align-items: center; gap: 6px; }
+.tb-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tb-btn:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.tb-btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--accent); }
+.achv-msg { margin: 12px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.achv-msg.bad { color: var(--bad); }
+.achv-sec { margin-top: 16px; }
+.achv-sec h2 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 15px; font-weight: 600; }
+.achv-prog { color: var(--accent); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.achv-note { margin: 2px 0 8px; color: var(--muted); font-size: 12px; }
+.ach-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 8px; }
+.ach-attr { flex: none; width: 28px; color: var(--attr); font-size: 12px; font-weight: 600; line-height: 50px; }
+.ach-heroes { display: flex; flex-wrap: wrap; gap: 6px; }
+.ach-hero {
+  position: relative;
+  width: 92px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.ach-portrait { display: block; width: 100%; height: 52px; object-fit: cover; }
+.ach-name { display: block; padding: 2px 4px 3px; overflow: hidden; font-size: 11px; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.dcell.ach { position: relative; }
+.ach-mark { position: absolute; top: 3px; right: 3px; width: 17px; height: 17px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)); visibility: hidden; }
+.done > .ach-mark { visibility: visible; }
+.ach-hero:not(.done), .dcell.ach:not(.done) { opacity: 0.45; }
+.ach-hero:not(.done):hover, .dcell.ach:not(.done):hover { opacity: 0.8; }
+.ach-hero.done, .dcell.ach.done { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.ach-hero:hover { border-color: var(--accent); }
 
 .aug-legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 12px 0 10px; color: var(--muted); font-size: 12px; }
 .aug-legend .lg b { margin-right: 4px; color: var(--tier); font-weight: 600; }

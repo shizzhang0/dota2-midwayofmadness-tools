@@ -16,6 +16,7 @@
       <button type="button" data-page="items">装备</button>
       <button type="button" data-page="souvenirs">纪念品</button>
       <button type="button" data-page="augments">强化词条</button>
+      <button type="button" data-page="achievements">成就</button>
     </nav>
     <div class="win-btns">
       <button type="button" class="win-btn" id="win-min" title="最小化" aria-label="最小化">
@@ -33,8 +34,9 @@
   <p class="notice" id="notice" hidden></p>
 
   <main class="desk">
-    <!-- 三页共用上面一排：选英雄、搜索（强化词条页还有一组分类按钮）。装备、纪念品：左边按组列格子，右边点中那件的卡片；
-         强化词条：一个技能（一件纪念品）一张卡，排成几栏 -->
+    <!-- 上面一排：选英雄（成就页没有）、搜索；强化词条页还有一组分类按钮，成就页是只看没打勾的、导出 / 导入。
+         装备、纪念品：左边按组列格子，右边点中那件的卡片；强化词条：一个技能（一件纪念品）一张卡，排成几栏；
+         成就：木偶王通关的英雄、收集过的纪念品两块，点一下打勾 -->
     <div class="toolbar" id="toolbar">
       <div class="hero-pick" id="hero-pick">
         <button type="button" class="hero-btn" id="hero-btn" aria-haspopup="true" aria-expanded="false"></button>
@@ -43,12 +45,20 @@
       </div>
       <input type="search" class="search" id="search" spellcheck="false" autocomplete="off">
       <div class="seg" id="aug-tabs" role="tablist" aria-label="强化分类" hidden></div>
+      <!-- 成就页：只看还没打勾的、导出 / 导入（achievements.js） -->
+      <div class="achv-tools" id="achv-tools" hidden>
+        <button type="button" class="tb-btn" id="achv-todo" aria-pressed="false">只看还没打勾的</button>
+        <button type="button" class="tb-btn" id="achv-export" title="存一份到“下载”文件夹">导出</button>
+        <button type="button" class="tb-btn" id="achv-import" title="从导出的文件读回来，合并进现有记录（不删）">导入</button>
+        <input type="file" id="achv-file" accept=".json,application/json" hidden>
+      </div>
     </div>
     <div class="browse" id="browse">
       <div class="list" id="list"></div>
       <aside class="side" id="side"></aside>
     </div>
     <div class="augs" id="augs" hidden></div>
+    <div class="achv" id="achv" hidden></div>
   </main>
 </body>
 </html>

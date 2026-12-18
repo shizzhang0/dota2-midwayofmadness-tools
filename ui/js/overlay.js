@@ -591,8 +591,8 @@ loadPools().then((d) => {
   renderMarks();
 });
 
-watchClears((s) => {
-  cleared = s;
+watchClears((r) => {
+  cleared = r.heroes;
   renderMarks();
 });
 
