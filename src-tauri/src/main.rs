@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clears;
 mod foreground;
 mod gsi;
 mod gsicfg;
@@ -55,6 +56,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             gsi::gsi_status,
+            clears::get_clears,
+            clears::set_clears,
+            clears::export_clears,
             foreground::dota_front,
             hittest::set_hit_rects,
             log::log_front

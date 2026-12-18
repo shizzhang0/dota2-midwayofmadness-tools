@@ -12,6 +12,10 @@ html, body {
 .fab, .panel, .plan-float { transition: opacity 150ms; }
 body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; pointer-events: none; }
 
+/* ---- 选人界面：木偶王通关过的英雄头像右上角一个金色 ✓，位置、大小由 overlay.js 按屏幕算 ---- */
+.clears { position: absolute; inset: 0; pointer-events: none; }
+.clear-mark { position: absolute; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85)); }
+
 /* ---- 小图标：程序图标本身（自带圆角底板），按住拖，点一下展开 ---- */
 .fab {
   position: absolute;
