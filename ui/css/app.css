@@ -349,12 +349,10 @@ body.maximized .win-btn .i-restore { display: block; }
    --min 是卡片最窄多宽；奇遇的内容短，窄一些，宽窗口一排放得下六个 NPC */
 .aug-grid {
   --min: 380px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(var(--min), 100%), 1fr));
-  align-items: start;
-  gap: 12px;
+  columns: var(--min) auto;
+  column-gap: 12px;
 }
-.aug-grid .acard { margin: 0; }
+.aug-grid .acard { margin: 0 0 12px; }
 .aug-grid.narrow { --min: 270px; }
 .acard {
   display: inline-block; /* 和 break-inside 一起，一张卡不会被拆到两栏 */
