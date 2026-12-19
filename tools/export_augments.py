@@ -53,6 +53,8 @@ LABEL_FIXES = {
     ("item_dark_carnival_relic_froglings", "movespeed_bonus_burst"): ("疾步生风移动速度", True),
     # 说明里没提，按数值名起的
     ("item_dark_carnival_relic_heavy_dice", "bash_lifesteal_pct"): ("重击吸血", True),
+    # Sugarsnaps 的纪念品强化：额外把 Snapfire 的力量转为饼干伤害 / 治疗
+    ("item_dark_carnival_relic_sugarsnaps", "strength_pct"): ("力量转化", True),
 }
 
 

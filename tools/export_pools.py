@@ -279,6 +279,15 @@ def describe(item, defs, loc):
         if old in tpl:
             tpl = tpl.replace(old, new)
     vals = ability_values(defs.get(item, {}))
+    # Training Scope stores the per-captain gain and captain cap separately; its localized
+    # description also references this derived per-stage cap, which is not stored directly.
+    if item == "item_dark_carnival_relic_squirrel_scope":
+        try:
+            vals["max_spell_amp_per_round"] = str(
+                int(vals["spell_amp_per_captain"]) * int(vals["max_captains_per_round"])
+            )
+        except (KeyError, ValueError):
+            pass
 
     def fill(m):
         name = (m.group(1) or m.group(2) or "").lower()
