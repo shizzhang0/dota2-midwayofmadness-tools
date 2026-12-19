@@ -13,7 +13,7 @@ Windows 10 / 11 · Dota 2 Midway of Madness · Tauri 2
 
 </div>
 
-这是一个给 Dota 2 **Midway of Madness（迷乱奇境）**活动模式用的玩家工具，包含桌面百科和游戏内覆盖层。数据从本机 Dota 游戏文件导出；覆盖层通过 Valve 官方的 Game State Integration（GSI）获取当前英雄和物品。
+这是一个给 Dota 2 <strong>Midway of Madness（迷乱奇境）</strong>活动模式用的玩家工具，包含桌面百科和游戏内覆盖层。数据从本机 Dota 游戏文件导出；覆盖层通过 Valve 官方的 Game State Integration（GSI）获取当前英雄和物品。
 
 ## 功能
 
@@ -35,11 +35,11 @@ Windows 10 / 11 · Dota 2 Midway of Madness · Tauri 2
 
 ## 使用
 
-需要 Windows 10 / 11 和 Dota 2。游戏请使用**无边框窗口**模式；独占全屏无法显示外部覆盖层。
+需要 Windows 10 / 11 和 Dota 2。游戏请使用<strong>无边框窗口</strong>模式；独占全屏无法显示外部覆盖层。
 
 运行程序后，它会自动查找 Steam 库，并将 GSI 配置写入 Dota 的 `game/dota/cfg/gamestate_integration/`。Dota 只在启动时读取这个目录，所以首次写入配置后需要重启 Dota。
 
-不需要添加 `-gamestateintegration` 启动项。程序启动后如果 GSI 端口或配置有问题，会在桌面窗口顶部提示。
+程序启动后如果 GSI 端口或配置有问题，会在桌面窗口顶部提示。
 
 ## 本地记录和日志
 
