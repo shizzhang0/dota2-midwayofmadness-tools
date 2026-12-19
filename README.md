@@ -6,8 +6,6 @@
 
 **查装备、看强化、规划清单；游戏里也能随手查看配方和掉落池。**
 
-Windows 10 / 11 · Dota 2 Midway of Madness · Tauri 2
-
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)
 
