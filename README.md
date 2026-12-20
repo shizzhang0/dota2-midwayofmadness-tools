@@ -13,6 +13,16 @@
 
 这是一个给 Dota 2 <strong>Midway of Madness（迷乱奇境）</strong>活动模式用的玩家工具，包含桌面百科和游戏内覆盖层。数据从本机 Dota 游戏文件导出；覆盖层通过 Valve 官方的 Game State Integration（GSI）获取当前英雄和物品。
 
+## 截图
+
+<p align="center">
+  <img src="docs/images/equipment.jpg" alt="装备百科：按英雄筛选装备池和价格列表" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/images/augments.jpg" alt="强化词条：按英雄对照普通到传说四档数值" width="900">
+</p>
+
 ## 功能
 
 ### 桌面百科
