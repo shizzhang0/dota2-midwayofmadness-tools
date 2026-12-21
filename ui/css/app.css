@@ -331,6 +331,111 @@ body.maximized .win-btn .i-restore { display: block; }
 .ach-hero.done, .dcell.ach.done { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .ach-hero:hover { border-color: var(--accent); }
 
+/* ---- 纪念品截图导入确认弹窗 ---- */
+.shot-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 6, 12, 0.72);
+}
+.shot-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 100%);
+  max-height: min(84vh, 760px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
+}
+.shot-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.shot-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.shot-sub { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.shot-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.shot-x:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.shot-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; }
+.shot-body::-webkit-scrollbar { width: 8px; }
+.shot-body::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
+.shot-sec-bar { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 6px; }
+.shot-sec { margin: 8px 0 6px; font-size: 13px; font-weight: 600; }
+.shot-sec-bar .shot-sec { margin: 0; }
+.shot-sec.warn { color: var(--warn); }
+.shot-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.shot-link:hover { text-decoration: underline; }
+.shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
+.shot-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.shot-row.warn { border-color: color-mix(in srgb, var(--warn) 65%, var(--line)); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+.shot-row input, .shot-opt input { flex: none; accent-color: var(--accent); }
+.shot-thumb { flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #0e0b12; }
+.shot-arrow { flex: none; color: var(--muted); font-size: 12px; }
+.shot-ref { flex: none; width: 32px; height: 32px; border-radius: 4px; object-fit: cover; }
+.shot-info { display: flex; flex-direction: column; min-width: 0; }
+.shot-name { overflow: hidden; font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+.shot-meta { color: var(--muted); font-size: 11px; }
+.shot-amb {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--warn) 7%, var(--panel));
+}
+.shot-amb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.shot-amb-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.shot-opt.already { opacity: 0.55; cursor: default; }
+.shot-empty, .shot-exist { margin: 10px 0 4px; color: var(--muted); font-size: 12.5px; }
+.shot-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.shot-confirm { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--panel)); color: var(--accent); font-weight: 600; }
+.shot-confirm:disabled { opacity: 0.45; cursor: default; }
+
 .aug-legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 12px 0 10px; color: var(--muted); font-size: 12px; }
 .aug-legend .lg b { margin-right: 4px; color: var(--tier); font-weight: 600; }
 .lg-c { font-variant-numeric: tabular-nums; }
