@@ -8,6 +8,7 @@ import { el } from "./dom.js";
 import { heroIcon } from "./pooldata.js";
 import { itemImg } from "./itemcard.js";
 import { watchClears, toggleClear, mergeClears, exportClears } from "./clears.js";
+import { scanSouvenirScreenshot } from "./souv-scan.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,10 +19,13 @@ let shown = false; // 现在在不在这页
 let term = "";
 let todo = false; // 只看还没打勾的
 let msg = null; // 导出到哪了、导入了没有、出错：{ text, bad }
+let scanState = null; // 截图识别确认弹窗：{ result, picked: Set<id>, busy }
+let modalEl = null;
 
 export function initAchievements(c) {
   ctx = c;
   const file = $("achv-file");
+  const shotFile = $("achv-shot-file");
   $("achv-todo").addEventListener("click", () => {
     todo = !todo;
     render();
@@ -33,7 +37,20 @@ export function initAchievements(c) {
     ),
   );
   $("achv-import").addEventListener("click", () => file.click());
+  $("achv-shot")?.addEventListener("click", () => shotFile.click());
   file.addEventListener("change", () => importFile(file));
+  shotFile?.addEventListener("change", () => importShotFile(shotFile));
+  // 在成就页按 Ctrl+V 直接粘贴截图导入（配合 Win+Shift+S）
+  document.addEventListener("paste", (e) => {
+    if (!shown) return;
+    const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith("image/"));
+    if (!item) return;
+    const blob = item.getAsFile();
+    if (blob) {
+      e.preventDefault();
+      handleShotBlob(blob);
+    }
+  });
   watchClears((r) => {
     rec = r;
     if (shown) render();
@@ -44,8 +61,220 @@ export function initAchievements(c) {
 export function showAchievements(on, q = "") {
   shown = on;
   term = q;
-  if (!on) msg = null;
+  if (!on) {
+    msg = null;
+    closeModal();
+  }
   if (on) render();
+}
+
+function importShotFile(input) {
+  const f = input.files[0];
+  input.value = "";
+  if (!f) return;
+  handleShotBlob(f);
+}
+
+async function handleShotBlob(file) {
+  if (!ctx || scanState?.busy) return;
+  scanState = { busy: true };
+  say("正在识别截图…");
+  try {
+    const result = await scanSouvenirScreenshot(file, ctx.souv.all, (tip) => say(tip));
+    msg = null;
+    openScanModal(result);
+  } catch (e) {
+    scanState = null;
+    say(`截图识别失败：${e.message || e}`, true);
+  }
+  render();
+}
+
+function closeModal() {
+  scanState = null;
+  if (modalEl) {
+    modalEl.remove();
+    modalEl = null;
+  }
+}
+
+function openScanModal(result) {
+  const picked = new Set();
+  // 默认只勾选「高置信度、无重图歧义、且本机还没打勾」的项；重图和低置信度让用户手动勾选确认
+  for (const it of result.items) {
+    if (it.kind === "single" && !it.lowConf && !rec.souvenirs.has(it.id)) {
+      picked.add(it.id);
+    }
+  }
+  scanState = { busy: false, result, picked };
+  renderScanModal();
+}
+
+function renderScanModal() {
+  if (!scanState || scanState.busy) return;
+  const { result, picked } = scanState;
+  const nameOf = (id) => ctx.data.items[id]?.name || id;
+
+  const ambItems = result.items.filter((it) => it.kind === "ambiguous");
+  const newSingles = result.items.filter((it) => it.kind === "single" && !rec.souvenirs.has(it.id));
+  const existSingles = result.items.filter((it) => it.kind === "single" && rec.souvenirs.has(it.id));
+
+  // 低置信度的放前面提醒用户核对
+  newSingles.sort((a, b) => Number(b.lowConf) - Number(a.lowConf) || a.score - b.score);
+
+  const togglePick = (id, checked) => {
+    if (checked) picked.add(id);
+    else picked.delete(id);
+    const btn = modalEl?.querySelector("[data-confirm]");
+    if (btn) {
+      btn.textContent = picked.size ? `确认合并 ${picked.size} 件` : "没有可合并的新项";
+      btn.disabled = picked.size === 0;
+    }
+  };
+
+  const singleRow = (it) => {
+    const cb = el("input", {
+      type: "checkbox",
+      checked: picked.has(it.id) ? "" : null,
+      onchange: (e) => togglePick(it.id, e.target.checked),
+    });
+    const pct = `${Math.round(it.score * 100)}%`;
+    return el(
+      "label",
+      { class: `shot-row${it.lowConf ? " warn" : ""}` },
+      cb,
+      el("img", { class: "shot-thumb", src: it.thumb, alt: "截图" }),
+      el("span", { class: "shot-arrow", text: "→" }),
+      itemImg(ctx.data, it.id, "shot-ref"),
+      el(
+        "span",
+        { class: "shot-info" },
+        el("span", { class: "shot-name", text: nameOf(it.id) }),
+        el("span", { class: "shot-meta", text: `相似度 ${pct}${it.lowConf ? " · 置信度偏低，请核对" : ""}` }),
+      ),
+    );
+  };
+
+  const ambBlock = (it) => {
+    const pct = `${Math.round(it.score * 100)}%`;
+    return el(
+      "div",
+      { class: "shot-amb" },
+      el(
+        "div",
+        { class: "shot-amb-head" },
+        el("img", { class: "shot-thumb", src: it.thumb, alt: "截图" }),
+        el("span", { class: "shot-meta", text: `游戏内以下 ${it.ids.length} 件纪念品共用同一张图标（相似度 ${pct}），请勾选实际已收集的：` }),
+      ),
+      el(
+        "div",
+        { class: "shot-amb-opts" },
+        it.ids.map((id) => {
+          const already = rec.souvenirs.has(id);
+          const cb = el("input", {
+            type: "checkbox",
+            disabled: already ? "" : null,
+            checked: already || picked.has(id) ? "" : null,
+            onchange: (e) => togglePick(id, e.target.checked),
+          });
+          return el(
+            "label",
+            { class: `shot-opt${already ? " already" : ""}` },
+            cb,
+            itemImg(ctx.data, id, "shot-ref"),
+            el("span", { class: "shot-name", text: already ? `${nameOf(id)}（已有）` : nameOf(id) }),
+          );
+        }),
+      ),
+    );
+  };
+
+  const body = [];
+  if (ambItems.length) {
+    body.push(el("h4", { class: "shot-sec warn", text: `重图待选（${ambItems.length} 组）` }), ...ambItems.map(ambBlock));
+  }
+  if (newSingles.length) {
+    body.push(
+      el(
+        "div",
+        { class: "shot-sec-bar" },
+        el("h4", { class: "shot-sec", text: `新增识别（${newSingles.length} 件）` }),
+        el("button", {
+          type: "button",
+          class: "shot-link",
+          text: "全选新增",
+          onclick: () => {
+            for (const it of newSingles) picked.add(it.id);
+            renderScanModal();
+          },
+        }),
+        el("button", {
+          type: "button",
+          class: "shot-link",
+          text: "全不选",
+          onclick: () => {
+            for (const it of newSingles) picked.delete(it.id);
+            renderScanModal();
+          },
+        }),
+      ),
+      el("div", { class: "shot-grid" }, newSingles.map(singleRow)),
+    );
+  }
+  if (!ambItems.length && !newSingles.length) {
+    body.push(el("p", { class: "shot-empty", text: result.collectedCount ? "截图里识别到的已收集纪念品，本机都已经打过勾了。" : "截图里没有识别到彩色（已收集）的纪念品。" }));
+  }
+  if (existSingles.length) {
+    body.push(el("p", { class: "shot-exist", text: `另有 ${existSingles.length} 件已在本机打勾，合并时不会重复变动。` }));
+  }
+
+  const confirmBtn = el("button", {
+    type: "button",
+    class: "tb-btn shot-confirm",
+    "data-confirm": "1",
+    disabled: picked.size === 0 ? "" : null,
+    text: picked.size ? `确认合并 ${picked.size} 件` : "没有可合并的新项",
+    onclick: () => {
+      const add = [...picked];
+      if (!add.length) return;
+      closeModal();
+      mergeClears({ souvenirs: add }).then(
+        () => say(`已从截图合并 ${add.length} 件纪念品`),
+        (e) => say(`合并失败：${e}`, true),
+      );
+    },
+  });
+
+  const panel = el(
+    "div",
+    { class: "shot-modal", role: "dialog", "aria-modal": "true", "aria-label": "确认纪念品截图识别结果", onclick: (e) => e.stopPropagation() },
+    el(
+      "div",
+      { class: "shot-head" },
+      el(
+        "div",
+        {},
+        el("h3", { text: "确认截图识别结果" }),
+        el("p", {
+          class: "shot-sub",
+          text: `识别到网格 ${result.gridInfo.cols}×${result.gridInfo.rows}（共 ${result.totalCells} 格）：已收集 ${result.collectedCount} 件 / 未收集 ${result.uncollectedCount} 件。请核对后合并，仅在本机处理。`,
+        }),
+      ),
+      el("button", { type: "button", class: "shot-x", text: "×", "aria-label": "关闭", onclick: closeModal }),
+    ),
+    el("div", { class: "shot-body" }, body),
+    el(
+      "div",
+      { class: "shot-foot" },
+      el("button", { type: "button", class: "tb-btn", text: "取消", onclick: closeModal }),
+      confirmBtn,
+    ),
+  );
+
+  const mask = el("div", { class: "shot-mask", onclick: closeModal }, panel);
+  if (modalEl) modalEl.remove();
+  modalEl = mask;
+  document.body.append(mask);
 }
 
 function say(text, bad = false) {
