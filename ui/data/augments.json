@@ -1,7 +1,7 @@
 {
  "source": {
-  "dotaVersion": "7045",
-  "versionDate": "Dec 18 2026",
+  "dotaVersion": "7046",
+  "versionDate": "Dec 21 2026",
   "mode": "dark_carnival_act2"
  },
  "rarities": [
@@ -8091,7 +8091,7 @@
       "id": "item_dark_carnival_affix_muerta_supernatural_spell_amp_per_round",
       "lines": [
        {
-        "label": "每个关卡技能增强",
+        "label": "每关技能增强",
         "tiers": [
          "0.4",
          "0.6",
@@ -11971,7 +11971,7 @@
       "id": "item_dark_carnival_affix_windrunner_focusfire_dc_AbilityDuration",
       "lines": [
        {
-        "label": "DURATION",
+        "label": "持续时间",
         "tiers": [
          "2",
          "3",
@@ -15270,7 +15270,7 @@
        ]
       },
       {
-       "label": "爆头伤害倍数",
+       "label": "伤害系数",
        "tiers": [
         "0",
         "0",
@@ -15413,7 +15413,7 @@
        ]
       },
       {
-       "label": "力量转化",
+       "label": "力量转为伤害",
        "tiers": [
         "0",
         "0",
@@ -15908,7 +15908,7 @@
      "id": "item_dark_carnival_affix_relic_berserkers_kit_rage_effect_pct",
      "lines": [
       {
-       "label": "残废/诱捕效果",
+       "label": "攻击和残废/诱捕效果",
        "tiers": [
         "0",
         "0",
@@ -16688,6 +16688,15 @@
       },
       {
        "label": "攻击速度",
+       "tiers": [
+        "0",
+        "0",
+        "50",
+        "75"
+       ]
+      },
+      {
+       "label": "移动速度",
        "tiers": [
         "0",
         "0",
