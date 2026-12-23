@@ -9,8 +9,81 @@ html, body {
 }
 
 /* 藏起来时整窗穿透（hittest.rs 收到空矩形），这里只管看不见 */
-.fab, .panel, .plan-float { transition: opacity 150ms; }
-body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; pointer-events: none; }
+.fab, .panel, .plan-float, .shuffle-bar { transition: opacity 150ms; }
+body.hidden .fab, body.hidden .panel, body.hidden .plan-float, body.hidden .shuffle-bar, body.hidden .shuffle-marks { opacity: 0; pointer-events: none; }
+/* 仅洗牌模式（如回放里无 GSI 对局包）：隐藏装备面板与小图标，只留洗牌条和箱头标记 */
+body.shuffle-only .fab, body.shuffle-only .panel, body.shuffle-only .plan-float, body.shuffle-only .clears { display: none !important; }
+
+/* ---- 神秘洗牌：箱头标记（纯展示、鼠标穿透）+ 顶部状态条 ---- */
+.shuffle-marks { position: absolute; inset: 0; pointer-events: none; }
+.sf-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 2px 9px;
+  border-radius: 6px;
+  border: 2px solid #9a90aa;
+  background: rgba(18, 14, 24, 0.9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sf-tag.heart { border-color: #ff6b8f; color: #ff6b8f; background: rgba(45, 12, 24, 0.92); font-size: 18px; }
+.sf-tag.book { border-color: #6cb8ff; color: #7cc7ff; background: rgba(12, 26, 46, 0.92); }
+.sf-tag.gold500 { border-color: #f6c448; color: #ffd45e; }
+.sf-tag.gold150 { border-color: rgba(180, 175, 195, 0.55); color: #bbb5c8; font-size: 13px; opacity: 0.85; }
+.sf-tag.ambig { border-style: dashed; border-color: #f0b45a; }
+
+.shuffle-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid rgba(246, 196, 72, 0.4);
+  border-radius: 999px;
+  background: rgba(21, 17, 28, 0.92);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.sf-dot { width: 8px; height: 8px; border-radius: 50%; background: #f6c448; flex: none; }
+.sf-dot.done { background: #6fcf8e; }
+.sf-dot.error { background: #ef6b6b; }
+.sf-msg { color: #e9e4f0; }
+.sf-btn {
+  padding: 2px 8px;
+  border: 1px solid rgba(246, 196, 72, 0.45);
+  border-radius: 5px;
+  background: rgba(246, 196, 72, 0.14);
+  color: #f6c448;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sf-btn:hover { background: rgba(246, 196, 72, 0.25); }
+.sf-btn.dim { border-color: rgba(255, 255, 255, 0.2); background: none; color: #b8aec8; }
+.sf-btn.dim:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+
+.head-act {
+  margin-left: auto;
+  margin-bottom: 7px;
+  padding: 2px 9px;
+  border: 1px solid rgba(246, 196, 72, 0.38);
+  border-radius: 5px;
+  background: rgba(246, 196, 72, 0.1);
+  color: #f6c448;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.head-act:hover { background: rgba(246, 196, 72, 0.22); }
+.head-act.on { border-color: #6fcf8e; background: rgba(111, 207, 142, 0.16); color: #6fcf8e; }
 
 /* ---- 选人界面：木偶王通关过的英雄头像右上角一个金色 ✓，位置、大小由 overlay.js 按屏幕算 ---- */
 .clears { position: absolute; inset: 0; pointer-events: none; }
@@ -47,7 +120,7 @@ body.hidden .fab, body.hidden .panel, body.hidden .plan-float { opacity: 0; poin
   align-items: flex-start;
   gap: 6px;
 }
-.panel[hidden], .panel-col[hidden], .panel-side[hidden], .plan-float[hidden] { display: none; }
+.panel[hidden], .panel-col[hidden], .panel-side[hidden], .plan-float[hidden], .shuffle-bar[hidden] { display: none; }
 .panel.detail-left { flex-direction: row-reverse; }
 .panel-main, .panel-side, .plan-float {
   border-radius: 10px;
