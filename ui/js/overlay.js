@@ -39,6 +39,7 @@ let last = null;
 let data = null;
 let owned = new Map();
 let cleared = new Set(); // 木偶王通关过的英雄
+let shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
 let marksShown = ""; // 上次画 ✓ 用的屏幕大小 + 英雄，没变就不重画
 let shown = ""; // 上次画面板用的英雄 + 物品，没变就不重画
 // 格子里选中的那件（配方卡片看的就是它）：{ hero, id }；null = 没选，不出卡片。
@@ -78,6 +79,9 @@ const side = $("panel-side");
 const planFloat = $("plan-float");
 const planHead = $("plan-head");
 const planBody = $("plan-body");
+const shuffleMarks = $("shuffle-marks");
+const shuffleBar = $("shuffle-bar");
+const shuffleBtn = $("shuffle-btn");
 
 function load() {
   try {
@@ -100,20 +104,87 @@ const icon = (id, cls) => itemImg(data, id, cls);
 
 // ---------------------------------------------------------------- 显示、位置、鼠标区域
 
-function visible() {
+function inEventMatch() {
   const inMatch = !!last?.map && Date.now() - lastAt < STALE_MS;
   return front && inMatch && isEventMap(last.map);
 }
 
+function shuffleActive() {
+  return front && shuffle.phase !== "idle";
+}
+
+function visible() {
+  return inEventMatch() || shuffleActive();
+}
+
 function update() {
-  document.body.classList.toggle("hidden", !visible());
+  const ev = inEventMatch();
+  const sh = shuffleActive();
+  document.body.classList.toggle("hidden", !(ev || sh));
+  // 神秘洗牌回放测试时可能没有 GSI 对局包：仅显示洗牌层，不误显装备面板
+  document.body.classList.toggle("shuffle-only", sh && !ev);
+  renderShuffle();
   reportRects();
   renderMarks();
 }
 
+const REWARD_META = {
+  heart: { text: "♥", cls: "heart" },
+  book: { text: "书", cls: "book" },
+  gold500: { text: "500", cls: "gold500" },
+  gold150: { text: "150", cls: "gold150" },
+};
+
+function renderShuffle() {
+  const active = shuffleActive();
+  shuffleBar.hidden = !active;
+  if (shuffleBtn) {
+    shuffleBtn.classList.toggle("on", shuffle.phase !== "idle");
+    shuffleBtn.textContent = shuffle.phase === "idle" ? "洗牌" : "洗牌中";
+  }
+  if (!active) {
+    shuffleMarks.replaceChildren();
+    return;
+  }
+  const done = shuffle.phase === "done";
+  shuffleBar.replaceChildren(
+    el("span", { class: `sf-dot ${shuffle.phase}` }),
+    el("span", { class: "sf-msg", text: shuffle.message || (done ? "洗牌完成" : "洗牌助手运行中") }),
+    el("button", {
+      type: "button",
+      class: "sf-btn",
+      text: done ? "再来一局" : "重置",
+      onclick: () => invoke("shuffle_start").catch(() => {}),
+    }),
+    el("button", {
+      type: "button",
+      class: "sf-btn dim",
+      text: "关闭",
+      onclick: () => {
+        shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
+        update();
+        invoke("shuffle_stop").catch(() => {});
+      },
+    }),
+  );
+  if (!shuffle.slots?.length) {
+    shuffleMarks.replaceChildren();
+    return;
+  }
+  const marks = shuffle.slots.map((s) => {
+    const meta = REWARD_META[s.reward] || { text: "?", cls: "gold150" };
+    return el("span", {
+      class: `sf-tag ${meta.cls}${s.ambig ? " ambig" : ""}`,
+      style: `left:${(s.x * 100).toFixed(2)}%;top:${(s.y * 100).toFixed(2)}%`,
+      text: s.ambig ? `${meta.text}?` : meta.text,
+    });
+  });
+  shuffleMarks.replaceChildren(...marks);
+}
+
 /** 选人界面上、还没选定英雄时，在通关过的英雄头像右上角画 ✓。选定那一刻 GSI 的 hero 段才有名字，游戏的头像那排也同时收起 */
 function renderMarks() {
-  const picking = visible() && last.map.game_state === "DOTA_GAMERULES_STATE_HERO_SELECTION" && !last.hero?.name;
+  const picking = visible() && last?.map?.game_state === "DOTA_GAMERULES_STATE_HERO_SELECTION" && !last.hero?.name;
   const dpr = devicePixelRatio;
   const key = picking && data && cleared.size ? `${innerWidth}x${innerHeight}@${dpr}|${[...cleared].sort()}` : "";
   if (key === marksShown) return;
@@ -186,12 +257,16 @@ function placePlan() {
 
 let reported = "";
 
-/** 把小图标、面板的矩形报给 Rust：只有这几块吃鼠标，其余地方穿透到游戏。藏起来时报空 */
+/** 把小图标、面板、洗牌状态条的矩形报给 Rust：只有这几块吃鼠标，其余地方穿透到游戏。藏起来时报空 */
 function reportRects() {
   const rects = [];
   if (!document.body.classList.contains("hidden")) {
-    // 面板是两块：格子那块、配方卡片，中间、卡片下面的空处穿透到游戏；清单浮窗另算，面板收起也在
-    for (const e of [fab, ...(panel.hidden ? [] : [panelMain, side]), planFloat]) {
+    const ev = inEventMatch();
+    const list = [
+      ...(ev ? [fab, ...(panel.hidden ? [] : [panelMain, side]), planFloat] : []),
+      shuffleBar,
+    ];
+    for (const e of list) {
       if (e.hidden) continue;
       const r = e.getBoundingClientRect();
       rects.push([r.left, r.top, r.width, r.height].map((v) => Math.round(v * devicePixelRatio)));
@@ -589,6 +664,27 @@ loadPools().then((d) => {
   data = d;
   renderPanel(true);
   renderMarks();
+});
+
+listen("shuffle-state", (st) => {
+  if (st) shuffle = st;
+  update();
+});
+invoke("shuffle_status").then(
+  (st) => {
+    if (st) shuffle = st;
+    update();
+  },
+  () => {},
+);
+shuffleBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const stop = shuffle.phase !== "idle";
+  if (stop) {
+    shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
+    update();
+  }
+  invoke(stop ? "shuffle_stop" : "shuffle_start").catch(() => {});
 });
 
 watchClears((r) => {

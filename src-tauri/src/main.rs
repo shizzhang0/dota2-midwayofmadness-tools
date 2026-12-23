@@ -6,6 +6,7 @@ mod gsi;
 mod gsicfg;
 mod hittest;
 mod log;
+mod shuffle;
 mod winicon;
 
 use tauri::{Manager, WindowEvent};
@@ -61,6 +62,9 @@ fn main() {
             clears::export_clears,
             foreground::dota_front,
             hittest::set_hit_rects,
+            shuffle::shuffle_start,
+            shuffle::shuffle_stop,
+            shuffle::shuffle_status,
             log::log_front
         ])
         .run(tauri::generate_context!())
