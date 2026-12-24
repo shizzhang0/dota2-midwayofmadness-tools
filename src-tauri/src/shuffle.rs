@@ -1017,13 +1017,16 @@ fn solve_round(
     let mut arr = vec![0usize; n];
     let mut moving = Vec::new();
     let mut mov_set = HashSet::new();
+    let mut slot_stats: Vec<(usize, f32, Vec<f32>)> = Vec::with_capacity(n);
 
     for (s, &(cx, cy)) in slots.iter().enumerate() {
         let mut mx = 0.0f32;
         let mut first_d = None;
         let mut last_a = None;
+        let mut series = Vec::with_capacity(len);
         for (k, gk) in grays.iter().enumerate() {
             let d = patch_mean_diff(gk, g_start, (w, h), (cx, cy), (rx, ry));
+            series.push(d);
             if d > mx {
                 mx = d;
             }
@@ -1039,6 +1042,27 @@ fn solve_round(
             mov_set.insert(s);
             dep[s] = first_d.unwrap_or(0);
             arr[s] = (last_a.unwrap_or(len - 1) + 1).min(len - 1);
+        } else {
+            slot_stats.push((s, mx, series));
+        }
+    }
+
+    // 满 24 箱每轮必为 20 箱移动（10 对交换）；若个别移动箱被「开始」横幅压暗或英雄血条略挡导致峰值落在
+    // 9.0..16.0 之间（常见 mov=19），按峰值降序补足到 20 个，避免静止掩码误屏蔽并拆散搭档
+    if full_board && moving.len() < 20 {
+        slot_stats.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (s, mx, series) in slot_stats {
+            if moving.len() >= 20 || mx <= 9.0 {
+                break;
+            }
+            let d_thr = (mx * 0.45).min(7.0);
+            let a_thr = (mx * 0.60).min(arr_thr);
+            let first_d = series.iter().position(|&d| d > d_thr).unwrap_or(0);
+            let last_a = series.iter().rposition(|&d| d > a_thr).unwrap_or(len - 1);
+            moving.push(s);
+            mov_set.insert(s);
+            dep[s] = first_d;
+            arr[s] = (last_a + 1).min(len - 1);
         }
     }
 
@@ -1214,6 +1238,7 @@ fn run_loop(app: AppHandle, epoch: u64) {
     let mut reveal_frames: Vec<Frame> = Vec::new();
     let mut reveal_started_at = Instant::now();
     let mut reveal_settle_ticks = 0usize;
+    let mut reveal_min_red = 0.0f32;
     let mut last_reveal_cap = Instant::now() - Duration::from_secs(10);
     let mut drop_saw_motion = false;
     let mut best_drop_slots: Vec<(f32, f32)> = Vec::new();
@@ -1279,11 +1304,13 @@ fn run_loop(app: AppHandle, epoch: u64) {
         match phase {
             Phase::WaitingReveal => {
                 let red = whole_board_red(&frame, &hud);
-                if mean_diff < 5.0 && red < 3600.0 && looks_like_reveal(&frame, &hud) {
+                // 放宽至 red < 4500 兼容斧王/玛尔斯/火女等偏红英雄站在场内的场景
+                if mean_diff < 5.0 && red < 4500.0 && looks_like_reveal(&frame, &hud) {
                     reveal_settle_ticks += 1;
                     if reveal_settle_ticks >= 2 {
                         phase = Phase::Revealing;
                         reveal_started_at = Instant::now();
+                        reveal_min_red = red;
                         reveal_frames.clear();
                         reveal_frames.push(frame);
                         last_reveal_cap = Instant::now();
@@ -1304,10 +1331,15 @@ fn run_loop(app: AppHandle, epoch: u64) {
                 }
             }
             Phase::Revealing => {
-                // 用暗红箱体像素数切分亮牌与落箱：亮牌期 690~1640，落箱/静止箱期 6700~13900
+                // 用暗红箱体相对亮牌最低基线的暴涨切分落箱（普通局 1000->7000，红英雄局 3300->11000）
                 let red = whole_board_red(&frame, &hud);
+                if red < reveal_min_red {
+                    reveal_min_red = red;
+                }
+                let drop_red_thr = (reveal_min_red + 2800.0).max(4800.0);
+                let sample_red_cap = (reveal_min_red + 2000.0).max(4000.0);
                 let elapsed_rev = reveal_started_at.elapsed();
-                if red >= 4800.0 {
+                if red >= drop_red_thr {
                     phase = Phase::WaitingDrop;
                     drop_saw_motion = true;
                     best_drop_slots.clear();
@@ -1320,7 +1352,7 @@ fn run_loop(app: AppHandle, epoch: u64) {
                     }
                     logf!(
                         Level::Info,
-                        "[shuffle] 检测到落箱（red={red:.0}, 已采 {} 帧亮牌，耗时 {:.1}s）",
+                        "[shuffle] 检测到落箱（red={red:.0}, base={reveal_min_red:.0}, 已采 {} 帧亮牌，耗时 {:.1}s）",
                         reveal_frames.len(),
                         elapsed_rev.as_secs_f32()
                     );
@@ -1335,7 +1367,7 @@ fn run_loop(app: AppHandle, epoch: u64) {
                     );
                 } else if reveal_frames.len() < MAX_REVEAL_FRAMES
                     && last_reveal_cap.elapsed() >= Duration::from_millis(280)
-                    && red < 4000.0
+                    && red < sample_red_cap
                     && mean_diff < 6.0
                 {
                     last_reveal_cap = Instant::now();

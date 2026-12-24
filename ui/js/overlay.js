@@ -121,8 +121,10 @@ function update() {
   const ev = inEventMatch();
   const sh = shuffleActive();
   document.body.classList.toggle("hidden", !(ev || sh));
-  // 神秘洗牌回放测试时可能没有 GSI 对局包：仅显示洗牌层，不误显装备面板
-  document.body.classList.toggle("shuffle-only", sh && !ev);
+  // 洗牌激活时（含实战与回放）临时收起装备面板、清单浮窗与小图标：
+  // 1) 避免桌面 GDI 抓屏把面板/清单（尤其是右侧清单压住第 5 列）拍进去干扰追踪；
+  // 2) 开箱定格时也不挡住左右两列箱子，点「关闭」后自动恢复原状
+  document.body.classList.toggle("shuffle-only", sh);
   renderShuffle();
   reportRects();
   renderMarks();
@@ -263,7 +265,7 @@ function reportRects() {
   if (!document.body.classList.contains("hidden")) {
     const ev = inEventMatch();
     const list = [
-      ...(ev ? [fab, ...(panel.hidden ? [] : [panelMain, side]), planFloat] : []),
+      ...(ev && !shuffleActive() ? [fab, ...(panel.hidden ? [] : [panelMain, side]), planFloat] : []),
       shuffleBar,
     ];
     for (const e of list) {
