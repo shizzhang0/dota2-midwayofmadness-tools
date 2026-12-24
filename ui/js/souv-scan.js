@@ -139,19 +139,42 @@ function loadImgElement(src) {
   });
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result || ""));
+    fr.onerror = () => reject(new Error("读取截图文件失败"));
+    fr.readAsDataURL(file);
+  });
+}
+
 async function decodeFileToCanvas(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await loadImgElement(url);
-    const cv = document.createElement("canvas");
-    cv.width = img.naturalWidth || img.width;
-    cv.height = img.naturalHeight || img.height;
-    const ctx = cv.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0);
-    return cv;
-  } finally {
-    URL.revokeObjectURL(url);
+  // 优先用 createImageBitmap，不生成 blob: URL，彻底避开 Tauri CSP 对 img-src 的限制
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bmp = await createImageBitmap(file);
+      try {
+        const cv = document.createElement("canvas");
+        cv.width = bmp.width;
+        cv.height = bmp.height;
+        const ctx = cv.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(bmp, 0, 0);
+        return cv;
+      } finally {
+        bmp.close();
+      }
+    } catch {
+      // 回退到 DataURL 解码
+    }
   }
+  const dataUrl = await readFileAsDataUrl(file);
+  const img = await loadImgElement(dataUrl);
+  const cv = document.createElement("canvas");
+  cv.width = img.naturalWidth || img.width;
+  cv.height = img.naturalHeight || img.height;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  return cv;
 }
 
 /** 预加载所有纪念品原图并提取特征；自动归并完全/几乎相同的图标组 */
@@ -175,13 +198,16 @@ async function ensureTemplates(souvIds, onProgress) {
           const img = await loadImgElement(`img/items/${id}.png`);
           const w = img.naturalWidth || img.width;
           const h = img.naturalHeight || img.height;
-          cv.width = Math.max(cv.width, w);
-          cv.height = Math.max(cv.height, h);
-          ctx.clearRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0);
-          const rgba = ctx.getImageData(0, 0, w, h).data;
-          const half = Math.min(w, h) / 2;
-          tpls.set(id, sampleFeatures(rgba, w, h, w / 2, h / 2, half));
+          // 游戏内非正方形图标（如 88×64 的霜燃颅骨、神秘商人的恩惠）按 contain 居中黑边塞进圆框，
+          // 模板也按 max(w, h) 居中补黑再采样，匹配度可从 ~45% 提升到 82%~90%
+          const side = Math.max(w, h);
+          cv.width = Math.max(cv.width, side);
+          cv.height = Math.max(cv.height, side);
+          ctx.fillStyle = "#000";
+          ctx.fillRect(0, 0, side, side);
+          ctx.drawImage(img, Math.floor((side - w) / 2), Math.floor((side - h) / 2));
+          const rgba = ctx.getImageData(0, 0, side, side).data;
+          tpls.set(id, sampleFeatures(rgba, side, side, side / 2, side / 2, side / 2));
         } catch {
           // 缺失图标跳过，不让单张图拖垮整次扫描
         }
@@ -234,19 +260,26 @@ function median(vals) {
   return s[Math.floor(s.length / 2)];
 }
 
-/** 自动定位纪念品弹窗矩形和圆形网格坐标 */
-function detectGrid(rgba, w, h) {
-  const bg = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) {
-    const r = rgba[i * 4],
-      g = rgba[i * 4 + 1],
-      b = rgba[i * 4 + 2];
-    const mn = Math.min(r, g, b);
-    const mx = Math.max(r, g, b);
-    bg[i] = mn >= 5 && mx <= 68 && mx - mn <= 26 ? 1 : 0;
+/** 把连在一起的多行/多列带按中位尺寸均匀拆分，避免粘连导致整排丢失 */
+function splitMergedBands(bands, med) {
+  const out = [];
+  for (const [a, b] of bands) {
+    const len = b - a + 1;
+    if (Math.abs(len - med) <= med * 0.3) {
+      out.push([a, b]);
+    } else if (len > med * 1.55) {
+      const k = Math.max(2, Math.round(len / (med * 1.15)));
+      const step = len / k;
+      for (let j = 0; j < k; j++) {
+        out.push([Math.round(a + j * step), Math.round(a + (j + 1) * step - 1)]);
+      }
+    }
   }
+  return out;
+}
 
-  // 每行找所有足够宽的深灰背景连续段，按 (数量 × 宽度) 找出最大规整弹窗
+/** 扫描弹窗深色背景水平连续段，找出面积最规整的弹窗边界 */
+function findPanelBox(bg, w, h, maxGap, tolRatio) {
   const minRun = Math.floor(Math.min(w, h) * 0.25);
   const runs = [];
   for (let y = 0; y < h; y++) {
@@ -260,7 +293,7 @@ function detectGrid(rgba, w, h) {
         gap = 0;
       } else if (curS >= 0) {
         gap++;
-        if (gap > 2 || x === w) {
+        if (gap > maxGap || x === w) {
           const endX = x - gap;
           if (endX - curS + 1 >= minRun) runs.push([y, curS, endX]);
           curS = -1;
@@ -269,41 +302,60 @@ function detectGrid(rgba, w, h) {
       }
     }
   }
-
-  let px0 = 0,
-    px1 = w - 1,
-    py0 = 0,
-    py1 = h - 1;
-  if (runs.length >= 20) {
-    let bestScore = -1,
-      seed = null;
-    const step = Math.max(1, Math.floor(runs.length / 200));
-    for (let i = 0; i < runs.length; i += step) {
-      const a = runs[i];
-      const aw = a[2] - a[1] + 1;
-      const tol = aw * 0.05;
-      let cnt = 0;
-      for (const b of runs) {
-        if (Math.abs(b[1] - a[1]) <= tol && Math.abs(b[2] - a[2]) <= tol) cnt++;
-      }
-      const sc = cnt * aw;
-      if (sc > bestScore) {
-        bestScore = sc;
-        seed = a;
-      }
+  if (runs.length < 16) return null;
+  let bestScore = -1,
+    seed = null;
+  const step = Math.max(1, Math.floor(runs.length / 200));
+  for (let i = 0; i < runs.length; i += step) {
+    const a = runs[i];
+    const aw = a[2] - a[1] + 1;
+    const tol = aw * tolRatio;
+    let cnt = 0;
+    for (const b of runs) {
+      if (Math.abs(b[1] - a[1]) <= tol && Math.abs(b[2] - a[2]) <= tol) cnt++;
     }
-    if (seed) {
-      const sw = seed[2] - seed[1] + 1;
-      const tol = sw * 0.05;
-      const matched = runs.filter((b) => Math.abs(b[1] - seed[1]) <= tol && Math.abs(b[2] - seed[2]) <= tol);
-      if (matched.length >= 16) {
-        px0 = Math.floor(median(matched.map((r) => r[1])));
-        px1 = Math.ceil(median(matched.map((r) => r[2])));
-        py0 = matched[0][0];
-        py1 = matched[matched.length - 1][0];
-      }
+    const sc = cnt * aw;
+    if (sc > bestScore) {
+      bestScore = sc;
+      seed = a;
     }
   }
+  if (!seed) return null;
+  const sw = seed[2] - seed[1] + 1;
+  const tol = sw * tolRatio;
+  const matched = runs.filter((b) => Math.abs(b[1] - seed[1]) <= tol && Math.abs(b[2] - seed[2]) <= tol);
+  if (matched.length < 16) return null;
+  return {
+    px0: Math.floor(median(matched.map((r) => r[1]))),
+    px1: Math.ceil(median(matched.map((r) => r[2]))),
+    py0: matched[0][0],
+    py1: matched[matched.length - 1][0],
+  };
+}
+
+/** 自动定位纪念品弹窗矩形和圆形网格坐标 */
+function detectGrid(rgba, w, h) {
+  // 严格中性灰蓝底色掩码（网格底色实测 RGB≈[25,30,33]，标题栏 RGB≈[42,49,56]）：
+  // 用 mx <= 44 精准扣出图标网格区，同时避开顶部标题栏和左侧深紫色英雄/成就侧栏
+  const bgStrict = new Uint8Array(w * h);
+  const bgLoose = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgba[i * 4],
+      g = rgba[i * 4 + 1],
+      b = rgba[i * 4 + 2];
+    const mn = Math.min(r, g, b);
+    const mx = Math.max(r, g, b);
+    if (mn >= 10 && mx <= 44 && mx - mn <= 16 && g - r >= -2 && b - g <= 12) bgStrict[i] = 1;
+    if (mn >= 5 && mx <= 68 && mx - mn <= 26) bgLoose[i] = 1;
+  }
+
+  let box = findPanelBox(bgStrict, w, h, 0, 0.04);
+  const bg = box ? bgStrict : bgLoose;
+  if (!box) box = findPanelBox(bgLoose, w, h, 2, 0.05);
+  const px0 = box ? box.px0 : 0;
+  const px1 = box ? box.px1 : w - 1;
+  const py0 = box ? box.py0 : 0;
+  const py1 = box ? box.py1 : h - 1;
 
   // 估算弹窗底色亮度（中位数）
   const hist = new Uint32Array(256);
@@ -352,12 +404,18 @@ function detectGrid(rgba, w, h) {
     if (c > maxRF) maxRF = c;
   }
 
-  const minBand = Math.max(10, Math.floor(Math.min(pw, ph) * 0.025));
-  const rBands = findBands(rowFg, maxRF * 0.1, minBand).map(([a, b]) => [py0 + a, py0 + b]);
-  if (rBands.length < 4) return null;
-  const medH = median(rBands.map(([a, b]) => b - a + 1));
-  // 滤掉高度明显偏小的标题文字行
-  const cRows = rBands.filter(([a, b]) => Math.abs(b - a + 1 - medH) <= medH * 0.28);
+  const minBand = Math.max(8, Math.floor(Math.min(pw, ph) * 0.025));
+  // 过滤掉整行几乎全亮/全灰的标题栏带（真实图标行在 12 个圆之间有暗色间隙，前景占比不超过 88%）
+  const rawRBands = findBands(rowFg, maxRF * 0.1, minBand)
+    .filter(([a, b]) => {
+      let sum = 0;
+      for (let y = a; y <= b; y++) sum += rowFg[y];
+      return sum / ((b - a + 1) * pw) < 0.88;
+    })
+    .map(([a, b]) => [py0 + a, py0 + b]);
+  if (rawRBands.length < 4) return null;
+  const medH = median(rawRBands.map(([a, b]) => b - a + 1));
+  const cRows = splitMergedBands(rawRBands, medH);
   if (cRows.length < 4) return null;
 
   // 列前景投影
@@ -383,7 +441,7 @@ function detectGrid(rgba, w, h) {
   const cBands = findBands(colFg, maxCF * 0.12, minBand).map(([a, b]) => [px0 + a, px0 + b]);
   if (cBands.length < 4) return null;
   const medW = median(cBands.map(([a, b]) => b - a + 1));
-  const cCols = cBands.filter(([a, b]) => Math.abs(b - a + 1 - medW) <= medW * 0.28);
+  const cCols = splitMergedBands(cBands, medW);
   if (cCols.length < 4) return null;
 
   const rCents = cRows.map(([a, b]) => (a + b) / 2);
@@ -392,7 +450,7 @@ function detectGrid(rgba, w, h) {
   const pitchX = median(cCents.slice(1).map((v, i) => v - cCents[i]));
   const pitch = (pitchX + pitchY) / 2;
 
-  // 列出有内容的格子（跳过末尾空白槽位）
+  // 列出有内容的格子（跳过末尾空白槽位与纯色标题/背景块：真实图标圆内像素标准差远大于纯色底）
   const radCheck = ((medW + medH) / 4) * 0.8;
   const cells = [];
   for (let r = 0; r < rCents.length; r++) {
@@ -400,7 +458,9 @@ function detectGrid(rgba, w, h) {
       const cx = cCents[c],
         cy = rCents[r];
       let fg = 0,
-        tot = 0;
+        tot = 0,
+        sumL = 0,
+        sumL2 = 0;
       const rr = Math.floor(radCheck);
       for (let dy = -rr; dy <= rr; dy += 2) {
         for (let dx = -rr; dx <= rr; dx += 2) {
@@ -411,10 +471,16 @@ function detectGrid(rgba, w, h) {
           const si = (y * w + x) * 4;
           const lum = 0.299 * rgba[si] + 0.587 * rgba[si + 1] + 0.114 * rgba[si + 2];
           tot++;
+          sumL += lum;
+          sumL2 += lum * lum;
           if (Math.abs(lum - bgLum) > 14) fg++;
         }
       }
-      if (tot > 0 && fg / tot > 0.25) cells.push({ row: r, col: c, cx, cy });
+      if (tot > 0 && fg / tot > 0.25) {
+        const meanL = sumL / tot;
+        const stdL = Math.sqrt(Math.max(0, sumL2 / tot - meanL * meanL));
+        if (stdL >= 10) cells.push({ row: r, col: c, cx, cy });
+      }
     }
   }
 
@@ -541,21 +607,24 @@ export async function scanSouvenirScreenshot(file, souvIds, onProgress) {
   const fullRgba = fullCanvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, fw, fh).data;
 
   // 先判已收集/未收集（饱和度鸿沟约 15 倍）
-  const baseRad = pitch * 0.316;
+  const baseRad = pitch * 0.305;
   for (const c of cells) c.sat = measureInnerSat(fullRgba, fw, fh, c.cx, c.cy, baseRad * 0.85);
   const satThr = pickSatThreshold(cells.map((c) => c.sat));
   for (const c of cells) c.collected = c.sat >= satThr;
 
-  // 半径 & 全局微小偏移校准（挑最多 8 个已收集格；没有就挑前 8 格）
-  const sampleCells = (cells.some((c) => c.collected) ? cells.filter((c) => c.collected) : cells).slice(0, 8);
+  const collectedCells = cells.filter((c) => c.collected);
+  // 选饱和度最高的 8 个已收集格做校准（避免误选边缘或低对比格子带偏全局偏移）
+  const sampleCells = (collectedCells.length ? [...collectedCells].sort((a, b) => b.sat - a.sat) : cells).slice(0, 8);
   let bestR = baseRad,
     bestDx = 0,
     bestDy = 0,
     bestCalScore = -9;
-  for (const rf of [0.305, 0.316, 0.328]) {
+  for (const rf of [0.285, 0.305, 0.325]) {
     const r = pitch * rf;
-    for (const dy of [-2, 0, 2]) {
-      for (const dx of [-2, 0, 2]) {
+    for (const dyf of [-0.06, -0.03, 0, 0.03, 0.06]) {
+      const dy = dyf * pitch;
+      for (const dxf of [-0.05, -0.025, 0, 0.025, 0.05]) {
+        const dx = dxf * pitch;
         let sum = 0;
         for (const c of sampleCells) {
           const qt = sampleFeatures(fullRgba, fw, fh, c.cx + dx, c.cy + dy, r);
@@ -577,14 +646,14 @@ export async function scanSouvenirScreenshot(file, souvIds, onProgress) {
     }
   }
 
-  // 对所有格子算与每个去重模板组的相似度矩阵
-  const nCells = cells.length;
+  // 只对已收集（彩色）格子做一对一匹配，彻底避免未收集灰阶格子误抢彩色格子的真实模板
+  const nCol = collectedCells.length;
   const nGroups = groups.length;
-  const matrix = new Array(nCells);
-  const perCellRank = new Array(nCells);
+  const matrix = new Array(nCol);
+  const perCellRank = new Array(nCol);
 
-  for (let i = 0; i < nCells; i++) {
-    const c = cells[i];
+  for (let i = 0; i < nCol; i++) {
+    const c = collectedCells[i];
     c.cx += bestDx;
     c.cy += bestDy;
     const qt = sampleFeatures(fullRgba, fw, fh, c.cx, c.cy, bestR);
@@ -593,7 +662,7 @@ export async function scanSouvenirScreenshot(file, souvIds, onProgress) {
       b2 = -9,
       g1 = 0;
     for (let gi = 0; gi < nGroups; gi++) {
-      const s = simScore(qt, groups[gi].rep, c.collected);
+      const s = simScore(qt, groups[gi].rep, true);
       row[gi] = s;
       if (s > b1) {
         b2 = b1;
@@ -607,9 +676,8 @@ export async function scanSouvenirScreenshot(file, souvIds, onProgress) {
 
   // 置信度优先的一对一匹配（按 group.ids.length 为容量上限，避免两件重图互相挤掉）
   const remCap = groups.map((g) => g.ids.length);
-  const assigned = new Array(nCells).fill(null);
+  const assigned = new Array(nCol).fill(null);
 
-  // 先让区分度高的格子认领最佳模板；若最佳已被认领完，再重算该格的剩余最高分
   const order = perCellRank.slice().sort((a, b) => b.margin - a.margin || b.s1 - a.s1);
   const pending = [];
   for (const item of order) {
@@ -644,9 +712,9 @@ export async function scanSouvenirScreenshot(file, souvIds, onProgress) {
   // 收集已收集项（以及同组内重复出现次数统计）
   const groupHitCount = new Map();
   const collectedRaw = [];
-  for (let i = 0; i < nCells; i++) {
-    const c = cells[i];
-    if (!c.collected || !assigned[i]) continue;
+  for (let i = 0; i < nCol; i++) {
+    const c = collectedCells[i];
+    if (!assigned[i]) continue;
     const { gi, score, margin } = assigned[i];
     groupHitCount.set(gi, (groupHitCount.get(gi) || 0) + 1);
     collectedRaw.push({ cell: c, gi, group: groups[gi], score, margin });
@@ -693,7 +761,8 @@ export async function scanSouvenirScreenshot(file, souvIds, onProgress) {
     }
   }
 
-  const collectedCount = cells.filter((c) => c.collected).length;
+  const nCells = cells.length;
+  const collectedCount = collectedCells.length;
   return {
     totalCells: nCells,
     collectedCount,
