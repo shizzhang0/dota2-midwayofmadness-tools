@@ -331,6 +331,14 @@ fn make_hud_mask(w: usize, h: usize) -> Vec<u8> {
             m[y * w + x] = 0;
         }
     }
+    // 左侧计分板下半边延伸到 ~52% 高度，仅屏蔽最左 14% 避开底排 (3,0)（位于 ~15.3%, 54.5%）
+    let left_lo_x = (w as f32 * 0.14) as usize;
+    let left_lo_y = (h as f32 * 0.53) as usize;
+    for y in left_y.min(h)..left_lo_y.min(h) {
+        for x in 0..left_lo_x.min(w) {
+            m[y * w + x] = 0;
+        }
+    }
     let bot_y = (h as f32 * 0.70) as usize;
     for y in bot_y.min(h)..h {
         for x in 0..w {
@@ -771,12 +779,12 @@ fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usize, usize)]
     }
 
     let peak_hits = per_frame.iter().map(|&(g, _)| g).max().unwrap_or(0);
-    let min_hits = peak_hits.saturating_sub(2).max(1);
+    // 仅过滤空底座/未出奖励帧（g_hits 极低），同时保留前半段（「要牢记」横幅略压暗顶排）与后半段（横幅消退后）
+    let min_hits = (peak_hits / 2).max(1);
     let valid: Vec<&Vec<(f32, f32, f32)>> = if peak_hits > 0 {
         per_frame
             .iter()
             .filter(|&&(g, _)| g >= min_hits)
-            .take(10)
             .map(|(_, v)| v)
             .collect()
     } else {
@@ -796,7 +804,8 @@ fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usize, usize)]
         let mut gv: Vec<f32> = valid.iter().map(|v| v[si].1).collect();
         let mut bv: Vec<f32> = valid.iter().map(|v| v[si].2).collect();
         let hf = median_f32(&mut hv);
-        let gf = median_f32(&mut gv);
+        // 500 大金币袋在亮牌前半段可能被「要牢记」横幅压暗、后半段可能被路过英雄遮挡，取 p75 稳拿无遮挡帧
+        let gf = percentile_f32(&mut gv, 3, 4);
         // 蓝书在亮牌期会原地 360° 旋转，侧对镜头时蓝色面积骤降，取 p80 捕获正对镜头帧
         let bf = percentile_f32(&mut bv, 4, 5);
         feats.push((hf, gf, bf));
@@ -817,7 +826,7 @@ fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usize, usize)]
     direct
 }
 
-/// 满 24 箱时按游戏固定 1 红心 + 4 属性书分配，其余 19 箱按金色面积比（实测 500 ≥ 0.073 vs 150 ≤ 0.016）
+/// 满 24 箱时按游戏固定 1 红心 + 4 属性书分配，其余 19 箱按金色面积比（实测 500 ≥ 0.061 vs 150 ≤ 0.016）
 /// 直接切分 500 与 150，兼容每局 11×500/8×150 或 12×500/7×150 的实际分布。
 fn assign_rewards_conserved(feats: &[(f32, f32, f32)]) -> Vec<Reward> {
     let n = feats.len();
@@ -825,9 +834,16 @@ fn assign_rewards_conserved(feats: &[(f32, f32, f32)]) -> Vec<Reward> {
     if let Some(hi) = (0..n).max_by(|&a, &b| feats[a].0.total_cmp(&feats[b].0)) {
         out[hi] = Some(Reward::Heart);
     }
-    let mut rem: Vec<usize> = (0..n).filter(|&i| out[i].is_none()).collect();
-    rem.sort_by(|&a, &b| feats[b].2.total_cmp(&feats[a].2));
-    for &i in rem.iter().take(4) {
+    // 优先在非 500 金币格（gf <= 0.055）中按蓝色面积选 4 本属性书，防止电炎绝手蓝发/地面蓝荷花让 500 格误抢书位
+    let mut rem_non_gold: Vec<usize> = (0..n)
+        .filter(|&i| out[i].is_none() && feats[i].1 <= 0.055)
+        .collect();
+    let mut rem_gold: Vec<usize> = (0..n)
+        .filter(|&i| out[i].is_none() && feats[i].1 > 0.055)
+        .collect();
+    rem_non_gold.sort_by(|&a, &b| feats[b].2.total_cmp(&feats[a].2));
+    rem_gold.sort_by(|&a, &b| feats[b].2.total_cmp(&feats[a].2));
+    for i in rem_non_gold.into_iter().chain(rem_gold).take(4) {
         out[i] = Some(Reward::Book);
     }
     for i in 0..n {
@@ -845,8 +861,57 @@ fn assign_rewards_conserved(feats: &[(f32, f32, f32)]) -> Vec<Reward> {
 // ---------------------------------------------------------------- 分量精确最大权匹配
 
 type MatchEdge = (usize, usize, f32);
-type MatchResult = (f32, Vec<MatchEdge>);
 
+struct BnbCtx<'a> {
+    nc: usize,
+    comp: &'a [usize],
+    eadj: &'a [Vec<(f32, usize)>],
+    max_w: &'a [f32],
+    best_w: f32,
+    best_p: Vec<MatchEdge>,
+    cur_p: Vec<MatchEdge>,
+    visited: usize,
+}
+
+impl<'a> BnbCtx<'a> {
+    fn dfs(&mut self, mask: u32, cur_w: f32) {
+        self.visited += 1;
+        if self.visited > 200_000 {
+            return;
+        }
+        let mut ub = 0.0f32;
+        let mut first_u = None;
+        for u in 0..self.nc {
+            if (mask & (1u32 << u)) == 0 {
+                if first_u.is_none() {
+                    first_u = Some(u);
+                }
+                ub += self.max_w[u];
+            }
+        }
+        let Some(u) = first_u else {
+            if cur_w > self.best_w {
+                self.best_w = cur_w;
+                self.best_p = self.cur_p.clone();
+            }
+            return;
+        };
+        if cur_w + 0.5 * ub <= self.best_w + 1e-6 {
+            return;
+        }
+        let m1 = mask | (1u32 << u);
+        for &(w, v) in &self.eadj[u] {
+            if (m1 & (1u32 << v)) == 0 {
+                self.cur_p.push((self.comp[u], self.comp[v], w));
+                self.dfs(m1 | (1u32 << v), cur_w + w);
+                self.cur_p.pop();
+            }
+        }
+        self.dfs(m1, cur_w);
+    }
+}
+
+/// 按连通分量用分支定界求精确最大权匹配（支持满 24 箱单连通分量，不再在 >14 节点时退化为贪心）
 fn solve_matching(edges: &[(f32, usize, usize)]) -> Vec<MatchEdge> {
     let mut pos: Vec<(f32, usize, usize)> = edges.iter().copied().filter(|e| e.0 > 0.0).collect();
     pos.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -876,70 +941,57 @@ fn solve_matching(edges: &[(f32, usize, usize)]) -> Vec<MatchEdge> {
                 }
             }
         }
-        let cset: HashSet<usize> = comp.iter().copied().collect();
-        if comp.len() <= 14 {
-            comp.sort_unstable();
-            let id_m: HashMap<usize, usize> = comp.iter().enumerate().map(|(k, &v)| (v, k)).collect();
-            let nc = comp.len();
-            let mut eadj: Vec<Vec<(usize, f32)>> = vec![Vec::new(); nc];
-            for &(w, i, j) in &pos {
-                if cset.contains(&i) && cset.contains(&j) {
-                    let u = id_m[&i];
-                    let v = id_m[&j];
-                    if u < v {
-                        eadj[u].push((v, w));
-                    } else {
-                        eadj[v].push((u, w));
-                    }
+        comp.sort_unstable();
+        let nc = comp.len();
+        let id_m: HashMap<usize, usize> = comp.iter().enumerate().map(|(k, &v)| (v, k)).collect();
+
+        // 先用贪心初始化下界
+        let mut g_used = 0u32;
+        let mut g_w = 0.0f32;
+        let mut g_p = Vec::new();
+        let mut eadj: Vec<Vec<(f32, usize)>> = vec![Vec::new(); nc];
+        let mut max_w = vec![0.0f32; nc];
+        for &(w, i, j) in &pos {
+            if let (Some(&u), Some(&v)) = (id_m.get(&i), id_m.get(&j)) {
+                eadj[u].push((w, v));
+                eadj[v].push((w, u));
+                max_w[u] = max_w[u].max(w);
+                max_w[v] = max_w[v].max(w);
+                if nc <= 32 && (g_used & ((1u32 << u) | (1u32 << v))) == 0 {
+                    g_used |= (1u32 << u) | (1u32 << v);
+                    g_w += w;
+                    g_p.push((i, j, w));
                 }
             }
-            let mut memo: HashMap<u32, MatchResult> = HashMap::new();
-            let (_, picked) = dp_match(0, nc, &comp, &eadj, &mut memo);
-            res.extend(picked);
-        } else {
+        }
+        if nc > 32 {
             let mut used = HashSet::new();
             for &(w, i, j) in &pos {
-                if cset.contains(&i) && cset.contains(&j) && !used.contains(&i) && !used.contains(&j) {
+                if id_m.contains_key(&i) && id_m.contains_key(&j) && !used.contains(&i) && !used.contains(&j) {
                     used.insert(i);
                     used.insert(j);
                     res.push((i, j, w));
                 }
             }
+            continue;
         }
+        for list in &mut eadj {
+            list.sort_by(|a, b| b.0.total_cmp(&a.0));
+        }
+        let mut ctx = BnbCtx {
+            nc,
+            comp: &comp,
+            eadj: &eadj,
+            max_w: &max_w,
+            best_w: g_w,
+            best_p: g_p,
+            cur_p: Vec::with_capacity(nc / 2),
+            visited: 0,
+        };
+        ctx.dfs(0, 0.0);
+        res.extend(ctx.best_p);
     }
     res
-}
-
-fn dp_match(
-    mask: u32,
-    nc: usize,
-    comp: &[usize],
-    eadj: &[Vec<(usize, f32)>],
-    memo: &mut HashMap<u32, MatchResult>,
-) -> MatchResult {
-    if let Some(hit) = memo.get(&mask) {
-        return hit.clone();
-    }
-    let mut u = 0usize;
-    while u < nc && (mask & (1u32 << u)) != 0 {
-        u += 1;
-    }
-    if u == nc {
-        return (0.0, Vec::new());
-    }
-    let (mut bw, mut bp) = dp_match(mask | (1u32 << u), nc, comp, eadj, memo);
-    for &(v, w) in &eadj[u] {
-        if (mask & (1u32 << v)) == 0 {
-            let (sw, mut sp) = dp_match(mask | (1u32 << u) | (1u32 << v), nc, comp, eadj, memo);
-            if w + sw > bw {
-                bw = w + sw;
-                sp.push((comp[u], comp[v], w));
-                bp = sp;
-            }
-        }
-    }
-    memo.insert(mask, (bw, bp.clone()));
-    (bw, bp)
 }
 
 // ---------------------------------------------------------------- 单轮匀速直线对换求解
@@ -1304,8 +1356,8 @@ fn run_loop(app: AppHandle, epoch: u64) {
         match phase {
             Phase::WaitingReveal => {
                 let red = whole_board_red(&frame, &hud);
-                // 放宽至 red < 4500 兼容斧王/玛尔斯/火女等偏红英雄站在场内的场景
-                if mean_diff < 5.0 && red < 4500.0 && looks_like_reveal(&frame, &hud) {
+                // 放宽至 red < 4500 兼容偏红英雄站在场内；md < 9.5 避免亮牌初期英雄走动（md≈5..7.5）拖延采样起点
+                if mean_diff < 9.5 && red < 4500.0 && looks_like_reveal(&frame, &hud) {
                     reveal_settle_ticks += 1;
                     if reveal_settle_ticks >= 2 {
                         phase = Phase::Revealing;
@@ -1368,7 +1420,7 @@ fn run_loop(app: AppHandle, epoch: u64) {
                 } else if reveal_frames.len() < MAX_REVEAL_FRAMES
                     && last_reveal_cap.elapsed() >= Duration::from_millis(280)
                     && red < sample_red_cap
-                    && mean_diff < 6.0
+                    && mean_diff < 10.0
                 {
                     last_reveal_cap = Instant::now();
                     reveal_frames.push(frame);
@@ -1376,13 +1428,13 @@ fn run_loop(app: AppHandle, epoch: u64) {
             }
             Phase::WaitingDrop => {
                 let red = whole_board_red(&frame, &hud);
-                if mean_diff > 5.5 || red < 4800.0 {
+                if mean_diff > 5.0 || red < 4800.0 {
                     if red >= 4800.0 {
                         drop_saw_motion = true;
                     }
                     best_drop_slots.clear();
                     quiet_ticks = 0;
-                } else if drop_saw_motion && red >= 5000.0 && mean_diff < 4.5 {
+                } else if drop_saw_motion && red >= 5000.0 && mean_diff < 2.6 {
                     quiet_ticks += 1;
                     let det = detect_rest_slots(&frame, &hud);
                     if det.len() <= 24 && det.len() > best_drop_slots.len() {
@@ -1459,7 +1511,10 @@ fn run_loop(app: AppHandle, epoch: u64) {
                     ds.sort_by(|a, b| a.total_cmp(b));
                     let p75 = ds[(ds.len() * 3 / 4).min(ds.len() - 1)];
 
-                    if p75 > 2.0 {
+                    // 迟滞阈值：起轮需要 p75 > 6.0（真实洗牌瞬间跳到 30~50，彻底屏蔽落箱余震 2.2~4.5），
+                    // 轮中保持 p75 > 2.0 直到全部箱子到位静止
+                    let active_thr = if in_round { 2.0 } else { 6.0 };
+                    if p75 > active_thr {
                         total_quiet_since = None;
                         round_quiet_since = None;
                         round_quiet_frames = 0;
@@ -1591,17 +1646,21 @@ mod tests {
         let mut feats = vec![(0.0, 0.01, 0.0); 24];
         feats[5] = (0.18, 0.0, 0.0); // heart
         for i in [0, 3, 12, 20] {
-            feats[i] = (0.0, 0.0, 0.07); // books
+            feats[i] = (0.0, 0.017, 0.11); // books
         }
         for i in [1, 2, 4, 6, 7, 8, 9, 10, 11, 13, 14] {
             feats[i] = (0.0, 0.085, 0.0); // 11 × 500 gold
         }
+        // 即使某 500 格被电炎绝手蓝发或地面蓝花污染出更高 bf，也不应抢走真实属性书位
+        feats[1] = (0.0, 0.088, 0.14);
         let res = assign_rewards_conserved(&feats);
         assert_eq!(res.iter().filter(|&&r| r == Reward::Heart).count(), 1);
         assert_eq!(res.iter().filter(|&&r| r == Reward::Book).count(), 4);
         assert_eq!(res.iter().filter(|&&r| r == Reward::Gold500).count(), 11);
         assert_eq!(res.iter().filter(|&&r| r == Reward::Gold150).count(), 8);
         assert_eq!(res[5], Reward::Heart);
+        assert_eq!(res[1], Reward::Gold500);
+        assert_eq!(res[0], Reward::Book);
     }
 
     #[test]
@@ -1611,6 +1670,20 @@ mod tests {
         let total: f32 = got.iter().map(|e| e.2).sum();
         assert_eq!(got.len(), 2);
         assert!((total - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn matching_solves_16_node_component_exactly() {
+        // 16 节点链：奇数边 0.60 会诱骗贪心，偶数边 0.55×8 = 4.40 > 0.60×7 = 4.20
+        let mut edges = Vec::new();
+        for i in 0..15 {
+            let w = if i % 2 == 0 { 0.55 } else { 0.60 };
+            edges.push((w, i, i + 1));
+        }
+        let got = solve_matching(&edges);
+        let total: f32 = got.iter().map(|e| e.2).sum();
+        assert_eq!(got.len(), 8);
+        assert!((total - 4.40).abs() < 1e-4);
     }
 
     #[test]
