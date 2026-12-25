@@ -137,7 +137,12 @@ pub fn shuffle_stop(app: AppHandle) {
 pub fn shuffle_start(app: AppHandle) {
     let epoch = RUN_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     RUNNING.store(true, Ordering::SeqCst);
-    logf!(Level::Info, "[shuffle] 启动监控（epoch={epoch}）");
+    let (mid, hero) = crate::gsi::latest_match_ctx();
+    if !mid.is_empty() || !hero.is_empty() {
+        logf!(Level::Info, "[shuffle] 启动监控（epoch={epoch}, match={mid}, hero={hero}）");
+    } else {
+        logf!(Level::Info, "[shuffle] 启动监控（epoch={epoch}）");
+    }
     let app_c = app.clone();
     std::thread::spawn(move || {
         run_loop(app_c, epoch);
@@ -1164,7 +1169,8 @@ fn solve_round(
         let by = slots[j].1 + (0.06 + 0.025 * rc[j].0 as f32) * pitch;
 
         let mut best_sc = 0.0f32;
-        for da in [-2isize, 0, 2] {
+        let da_list: [isize; 3] = if ta - td <= 18 { [-1, 0, 1] } else { [-2, 0, 2] };
+        for da in da_list {
             let ta2 = ta as isize + da;
             if ta2 <= td as isize + 3 || ta2 > len as isize + 1 {
                 continue;
@@ -1293,6 +1299,8 @@ fn run_loop(app: AppHandle, epoch: u64) {
     let mut reveal_min_red = 0.0f32;
     let mut last_reveal_cap = Instant::now() - Duration::from_secs(10);
     let mut drop_saw_motion = false;
+    let mut drop_entered_at = Instant::now();
+    let mut drop_low_red_ticks = 0usize;
     let mut best_drop_slots: Vec<(f32, f32)> = Vec::new();
     let mut prev_gray: Option<Vec<f32>> = None;
     let mut quiet_ticks = 0usize;
@@ -1394,6 +1402,8 @@ fn run_loop(app: AppHandle, epoch: u64) {
                 if red >= drop_red_thr {
                     phase = Phase::WaitingDrop;
                     drop_saw_motion = true;
+                    drop_entered_at = Instant::now();
+                    drop_low_red_ticks = 0;
                     best_drop_slots.clear();
                     quiet_ticks = 0;
                     // 丢掉末尾可能正处于落箱过渡的帧
@@ -1428,7 +1438,38 @@ fn run_loop(app: AppHandle, epoch: u64) {
             }
             Phase::WaitingDrop => {
                 let red = whole_board_red(&frame, &hud);
-                if mean_diff > 5.0 || red < 4800.0 {
+                if red < 4500.0 {
+                    drop_low_red_ticks += 1;
+                } else {
+                    drop_low_red_ticks = 0;
+                }
+                // 防过场/提前点「洗牌」误触发落箱：真落箱期间 red 会持续 >=5000 且 ~1s 内锁箱；
+                // 若 red 回落到 <4500 超过 ~0.4s，或等待超 4s 仍未锁箱，则退回 Revealing 清空旧帧重新采样
+                if drop_low_red_ticks >= 12 || drop_entered_at.elapsed() >= Duration::from_secs(4) {
+                    logf!(
+                        Level::Info,
+                        "[shuffle] 落箱误触发（red={red:.0}, low_ticks={drop_low_red_ticks}, waited={:.1}s），退回重新采样亮牌",
+                        drop_entered_at.elapsed().as_secs_f32()
+                    );
+                    phase = Phase::Revealing;
+                    reveal_started_at = Instant::now();
+                    reveal_min_red = red;
+                    reveal_frames.clear();
+                    last_reveal_cap = Instant::now() - Duration::from_secs(1);
+                    drop_saw_motion = false;
+                    drop_low_red_ticks = 0;
+                    best_drop_slots.clear();
+                    quiet_ticks = 0;
+                    publish_epoch(
+                        &app,
+                        epoch,
+                        ShuffleState {
+                            phase: Phase::Revealing,
+                            message: "识别亮牌中…尽量别让英雄站上顶排".into(),
+                            ..Default::default()
+                        },
+                    );
+                } else if mean_diff > 5.0 || red < 4800.0 {
                     if red >= 4800.0 {
                         drop_saw_motion = true;
                     }

@@ -27,6 +27,12 @@ const MAX_BODY: usize = 4 * 1024 * 1024;
 
 /// 监听结果：`None` = 还没起，`Some(Err)` = 端口被占等原因没起来。主窗口拿它显示状态
 static LISTEN: Mutex<Option<Result<(), String>>> = Mutex::new(None);
+/// 最近一包 GSI 里的 `(matchid, hero)`，仅用于日志关联对局
+static LATEST_CTX: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+
+pub fn latest_match_ctx() -> (String, String) {
+    LATEST_CTX.lock().map(|g| g.clone()).unwrap_or_default()
+}
 
 enum Auth { Ok, Missing, Wrong }
 
@@ -95,6 +101,26 @@ pub fn spawn(app: AppHandle) {
             // token 认完就拿掉，前端用不着
             if let Some(o) = v.as_object_mut() {
                 o.remove("auth");
+            }
+            let mid = v
+                .get("map")
+                .and_then(|m| m.get("matchid"))
+                .and_then(|id| {
+                    id.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| id.as_u64().map(|n| n.to_string()))
+                })
+                .unwrap_or_default();
+            let hero = v
+                .get("hero")
+                .and_then(|h| h.get("name"))
+                .and_then(|n| n.as_str())
+                .unwrap_or_default()
+                .strip_prefix("npc_dota_hero_")
+                .unwrap_or_default()
+                .to_owned();
+            if let Ok(mut ctx) = LATEST_CTX.lock() {
+                *ctx = (mid, hero);
             }
             let _ = app.emit("gsi", v);
         }
