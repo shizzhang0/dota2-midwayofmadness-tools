@@ -522,12 +522,15 @@ fn detect_rest_slots(f: &Frame, hud: &[u8]) -> Vec<(f32, f32)> {
     let max_bw = 200.0 * (f.w as f32 / 1920.0);
     let max_bh = 170.0 * scale_len;
     let right_cut = (f.w as f32 * 0.87) as usize;
+    // 底排箱盖中心恒在 ~54.5% 高度，屏蔽 >63% 的底栏/施法条/装饰金块，防止冒出第 5 假行挤掉顶排缺口补全
+    let bot_lid_cut = f.h as f32 * 0.63;
     blobs.retain(|b| {
         (b.area as f32) >= min_a
             && (b.area as f32) <= max_a
             && (b.bw as f32) < max_bw
             && (b.bh as f32) < max_bh
             && (b.cx as usize) < right_cut
+            && b.cy < bot_lid_cut
     });
     blobs.sort_by_key(|a| std::cmp::Reverse(a.area));
 
@@ -558,9 +561,18 @@ fn detect_rest_slots(f: &Frame, hud: &[u8]) -> Vec<(f32, f32)> {
 }
 
 /// 若已检出完整 4 行且至少 1 行满 6 箱，用透视中轴与行间距线性拟合补全被英雄遮挡的缺口，
-/// 保证稳定锁定 4×6 = 24 箱并触发 1/4/12/7 全局守恒分配。
-fn complete_4x6_grid(rows: Vec<Vec<(f32, f32)>>) -> Vec<(f32, f32)> {
-    if rows.len() == 4 && rows.iter().all(|r| r.len() <= 6) {
+/// 保证稳定锁定 4×6 = 24 箱并触发全局守恒分配。
+/// 若夹杂零星假行（如 `rows=[5,6,6,6,1]`）或某行多检出 1 个干扰块（`len=7`），先裁掉杂行再按 6 列格点吸附。
+fn complete_4x6_grid(mut rows: Vec<Vec<(f32, f32)>>) -> Vec<(f32, f32)> {
+    if rows.len() > 4 {
+        // 保留箱数最多的 4 行，再按原始从上到下顺序排回
+        let mut idx: Vec<usize> = (0..rows.len()).collect();
+        idx.sort_by(|&a, &b| rows[b].len().cmp(&rows[a].len()).then(a.cmp(&b)));
+        idx.truncate(4);
+        idx.sort_unstable();
+        rows = idx.into_iter().map(|i| std::mem::take(&mut rows[i])).collect();
+    }
+    if rows.len() == 4 {
         let full: Vec<(f32, f32)> = rows
             .iter()
             .filter(|r| r.len() == 6)
@@ -1475,7 +1487,8 @@ fn run_loop(app: AppHandle, epoch: u64) {
                     }
                     best_drop_slots.clear();
                     quiet_ticks = 0;
-                } else if drop_saw_motion && red >= 5000.0 && mean_diff < 2.6 {
+                // Tracking 已有 p75 > 6.0 起轮迟滞可屏蔽落箱余震，此处用 md < 3.6 留足 ~0.3s 锁箱窗口，避免错过第 1 轮
+                } else if drop_saw_motion && red >= 5000.0 && mean_diff < 3.6 {
                     quiet_ticks += 1;
                     let det = detect_rest_slots(&frame, &hud);
                     if det.len() <= 24 && det.len() > best_drop_slots.len() {
@@ -1741,5 +1754,20 @@ mod tests {
         assert!((got[1].0 - 226.0).abs() < 8.0);
         assert!((got[2].0 - 288.0).abs() < 1e-2);
         assert!((got[5].0 - 475.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn complete_4x6_grid_drops_stray_fifth_row_and_fills_missing_slot() {
+        let rows = vec![
+            vec![(164.0, 50.0), (226.0, 50.0), (350.0, 50.0), (412.0, 50.0), (475.0, 50.0)], // 缺 (0,2)
+            vec![(146.0, 94.0), (218.0, 94.0), (286.0, 94.0), (354.0, 94.0), (427.0, 94.0), (493.0, 94.0)],
+            vec![(126.0, 148.0), (204.0, 148.0), (282.0, 148.0), (356.0, 148.0), (436.0, 148.0), (513.0, 148.0)],
+            vec![(98.0, 218.0), (187.0, 218.0), (278.0, 218.0), (362.0, 218.0), (451.0, 218.0), (541.0, 218.0)],
+            vec![(240.0, 265.0)], // 底部干扰假行
+        ];
+        let got = complete_4x6_grid(rows);
+        assert_eq!(got.len(), 24);
+        assert!((got[2].0 - 288.0).abs() < 8.0);
+        assert!(got.iter().all(|&(_, y)| y < 230.0));
     }
 }
