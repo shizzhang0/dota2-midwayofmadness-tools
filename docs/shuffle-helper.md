@@ -49,7 +49,7 @@ uv run --with opencv-python-headless --with numpy python tools/shuffle_lab.py "<
 - **Rust 侧（`src-tauri/src/shuffle.rs`）**：仅复用现有 `windows` crate（`Win32_Graphics_Gdi`），纯本机、不注入、不读内存、无额外图像依赖。
   1. 用 GDI `StretchBlt`（`COLORONCOLOR`）只抓前台 `dota2.exe` 客户区并降采样至 `640` 宽，空闲与定格态 `0%` CPU；
   2. 亮牌期以暗红箱体像素数自动切分亮牌/落箱，按大金币命中数自动过滤空底座与过渡帧，双窗口（立放红心/500 + 平躺底座旋转蓝书 `p80`）锁定 24 箱奖池；
-  3. 落箱后以 `~33fps` 轮询、`col_pitch` 自适应尺度 + `p75` 帧差切分 7 轮、分量精确最大权匹配还原每轮 10 对置换；追踪期间不在箱顶绘制标签，彻底避免自身覆盖层污染抓屏；
+  3. 落箱后以 `~33fps` 轮询、`col_pitch` 自适应尺度 + `p75` 帧差切分 7 轮、分量精确最大权匹配还原每轮 10 对置换；监控期间对覆盖层窗口临时开启 `WDA_EXCLUDEFROMCAPTURE` 抓屏隔离，锁箱及每轮结算后实时刷新 24 箱标签且不污染 GDI 抓屏，定格或停止后恢复 `WDA_NONE`（不支持的系统自动回退为结束后再显示）；
   4. 第 7 轮结束后定格推送 24 箱归一化坐标 / 奖励 / `?` 状态。
 - **前端覆盖层（`ui/overlay.html`、`ui/js/overlay.js`、`ui/css/overlay.css`）**：面板标题栏「洗牌」按钮 + 顶部状态胶囊（进度 / 再来一局 / 关闭）+ 24 箱头顶鼠标穿透标签（`♥` / `书` / `500` / `150`）。
 - **2K 实时回放实测（`2560×1600` 无边框窗口）**：
