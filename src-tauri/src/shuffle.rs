@@ -16,8 +16,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
-use windows::Win32::Foundation::{CloseHandle, POINT, RECT};
+use tauri::{AppHandle, Emitter, Manager};
+use windows::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLORONCOLOR, ClientToScreen, CreateCompatibleDC,
     CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY,
@@ -27,7 +27,8 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetForegroundWindow, GetWindowThreadProcessId,
+    GetClientRect, GetForegroundWindow, GetWindowThreadProcessId, SetWindowDisplayAffinity,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
 };
 use windows::core::PWSTR;
 
@@ -125,10 +126,57 @@ pub fn shuffle_status() -> ShuffleState {
     STATE.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
 }
 
+/// 控制覆盖层窗口是否对系统抓屏（含我们自己的 `GetDC(None)`）不可见：
+/// 追踪期间开启 `WDA_EXCLUDEFROMCAPTURE` 后，用户肉眼可实时看到每轮标签，但抓屏只拍到纯净的 Dota 2 画面，
+/// 彻底避免自身标签污染帧差与前景掩码；定格或停止后恢复 `WDA_NONE`，不干扰用户后续截图/录屏。
+fn set_overlay_capture_excluded(app: &AppHandle, exclude: bool) -> bool {
+    let Some(win) = app.get_webview_window("overlay") else {
+        return false;
+    };
+    let Ok(h) = win.hwnd() else {
+        return false;
+    };
+    let affinity = if exclude { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    // SAFETY: `overlay` 属于当前进程，仅设置标准窗口显示亲和属性；旧版 Windows 失败时返回 Err 并安全降级
+    unsafe { SetWindowDisplayAffinity(HWND(h.0), affinity).is_ok() }
+}
+
+struct CaptureExcludeGuard {
+    app: AppHandle,
+    epoch: u64,
+    active: bool,
+}
+
+impl CaptureExcludeGuard {
+    fn acquire(app: &AppHandle, epoch: u64) -> Self {
+        let active = set_overlay_capture_excluded(app, true);
+        logf!(
+            Level::Info,
+            "[shuffle] 抓屏隔离{}",
+            if active {
+                "已开启（锁箱及每轮结算后实时显示标签）"
+            } else {
+                "不可用，回退到洗牌完成后显示标签"
+            }
+        );
+        Self { app: app.clone(), epoch, active }
+    }
+}
+
+impl Drop for CaptureExcludeGuard {
+    fn drop(&mut self) {
+        // 仅当本线程仍是最新 epoch 时恢复，防止「重置/再来一局」时旧线程退出覆盖新线程的隔离状态
+        if self.active && RUN_GEN.load(Ordering::SeqCst) == self.epoch {
+            let _ = set_overlay_capture_excluded(&self.app, false);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn shuffle_stop(app: AppHandle) {
     RUN_GEN.fetch_add(1, Ordering::SeqCst);
     RUNNING.store(false, Ordering::SeqCst);
+    let _ = set_overlay_capture_excluded(&app, false);
     logf!(Level::Info, "[shuffle] 已停止");
     publish(&app, ShuffleState::default());
 }
@@ -1291,6 +1339,8 @@ fn build_views(
 
 fn run_loop(app: AppHandle, epoch: u64) {
     let alive = || RUN_GEN.load(Ordering::SeqCst) == epoch && RUNNING.load(Ordering::SeqCst);
+    let capture_guard = CaptureExcludeGuard::acquire(&app, epoch);
+    let live_tags = capture_guard.active;
 
     publish_epoch(
         &app,
@@ -1527,6 +1577,8 @@ fn run_loop(app: AppHandle, epoch: u64) {
                         phase = Phase::Tracking;
                         let warn = if slots.len() < 24 {
                             format!("仅见 {}/24 箱，洗牌中…", slots.len())
+                        } else if live_tags {
+                            "已锁定 24 箱，洗牌追踪中…".into()
                         } else {
                             "已锁定 24 箱，洗牌追踪中（完成后显示标签）".into()
                         };
@@ -1535,7 +1587,12 @@ fn run_loop(app: AppHandle, epoch: u64) {
                             "[shuffle] 锁定 {} 箱（♥{n_heart} 书{n_book} 500×{n_500} 150×{n_150}, pitch={col_pitch:.1}, red={red:.0}, md={mean_diff:.1}），进入洗牌追踪",
                             slots.len()
                         );
-                        // 追踪期间不往箱顶画标签，避免桌面 GDI 抓屏把自身覆盖层标签拍进去干扰帧差与前景掩码
+                        // 抓屏隔离生效时立刻展示初始 24 格，并在每轮结算后刷新位置；不支持时回退到结束后再显示
+                        let cur_slots = if live_tags {
+                            build_views(&slots, &rc, &owner, &rewards, &ambig, fw, fh)
+                        } else {
+                            Vec::new()
+                        };
                         publish_epoch(
                             &app,
                             epoch,
@@ -1545,7 +1602,7 @@ fn run_loop(app: AppHandle, epoch: u64) {
                                 total_rounds: 7,
                                 total_slots: slots.len(),
                                 message: warn,
-                                slots: Vec::new(),
+                                slots: cur_slots,
                             },
                         );
                     }
@@ -1613,18 +1670,25 @@ fn run_loop(app: AppHandle, epoch: u64) {
                                     dur.as_secs_f32(),
                                     dt_s
                                 );
-                                publish_epoch(
-                                    &app,
-                                    epoch,
-                                    ShuffleState {
-                                        phase: Phase::Tracking,
-                                        round,
-                                        total_rounds: 7,
-                                        total_slots: slots.len(),
-                                        message: format!("洗牌中 · 第 {round} / 7 轮"),
-                                        slots: Vec::new(),
-                                    },
-                                );
+                                if round < 7 {
+                                    let cur_slots = if live_tags {
+                                        build_views(&slots, &rc, &owner, &rewards, &ambig, fw, fh)
+                                    } else {
+                                        Vec::new()
+                                    };
+                                    publish_epoch(
+                                        &app,
+                                        epoch,
+                                        ShuffleState {
+                                            phase: Phase::Tracking,
+                                            round,
+                                            total_rounds: 7,
+                                            total_slots: slots.len(),
+                                            message: format!("洗牌中 · 第 {round} / 7 轮"),
+                                            slots: cur_slots,
+                                        },
+                                    );
+                                }
                             }
                             round_fgs.clear();
                             round_grays.clear();
