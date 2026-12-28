@@ -57,6 +57,7 @@ const state = {
   // （以前面板能单独拖走，存在 saved.panel 里，现在不用了，下次保存就没了）
   side: saved.side === "left" || saved.side === "right" ? saved.side : null,
   open: saved.open === true,
+  tab: saved.tab === "antique" || saved.tab === "normal" ? saved.tab : "all",
   // （以前还存选中的物品 saved.sel，现在不存了，下次保存就没了）
   // 清单浮窗：和面板分开，自己拖到哪算哪；null = 默认（屏幕右边，和小图标默认一样高）。收起时只剩标题栏
   planX: Number.isFinite(saved.planX) ? saved.planX : null,
@@ -82,6 +83,7 @@ const planBody = $("plan-body");
 const shuffleMarks = $("shuffle-marks");
 const shuffleBar = $("shuffle-bar");
 const shuffleBtn = $("shuffle-btn");
+const ovTabs = $("ov-tabs");
 const itemTipEl = $("item-tip");
 
 function load() {
@@ -395,6 +397,7 @@ function renderPanel(force = false) {
   const body = $("panel-body");
   if (!h) {
     $("panel-who").replaceChildren(el("span", { class: "hero-name", text: "迷乱奇境" }));
+    ovTabs.hidden = true;
     body.replaceChildren(el("p", { class: "empty", text: data ? "选好英雄后，这里显示它的古董、装备和合成路径。" : "池子数据还没读出来。" }));
     side.replaceChildren();
     side.hidden = col.hidden = true;
@@ -404,7 +407,33 @@ function renderPanel(force = false) {
   const portrait = heroIcon(data, hero);
   $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
 
-  const { blocks, card } = shop(g.groups, { combo: g.combo, offer: g.offer, only: g.only, hero, plan });
+  const tabItems = [
+    ["all", "全部"],
+    ["antique", "古董"],
+    ["normal", "装备"],
+  ];
+  ovTabs.hidden = false;
+  ovTabs.replaceChildren(
+    ...tabItems.map(([key, label]) =>
+      el("button", {
+        type: "button",
+        "aria-pressed": String(state.tab === key),
+        text: label,
+        onclick: () => {
+          if (state.tab === key) return;
+          state.tab = key;
+          save();
+          hideTip();
+          renderPanel(true);
+        },
+      }),
+    ),
+  );
+  const shownGroups =
+    state.tab === "all"
+      ? g.groups
+      : g.groups.filter((grp) => (state.tab === "antique" ? grp.title === "古董" : grp.title === "装备"));
+  const { blocks, card } = shop(shownGroups, { combo: g.combo, offer: g.offer, only: g.only, hero, plan });
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = col.hidden = !card;
@@ -521,28 +550,37 @@ function setPlan(hero, ids) {
 function planRows(plan) {
   const pool = new Map(owned);
   const take = (n) => pool.set(n.id, pool.get(n.id) - 1);
+  const costOf = (id) => item(id).cost || 0;
   return plan.map((id) => {
     if (pool.get(id) > 0) {
       pool.set(id, pool.get(id) - 1);
-      return { id, done: true };
+      return { id, done: true, need: 0 };
     }
     const tree = buildTree(id, data.items, pool);
     const top = [];
     const groups = [];
+    let need = tree.scroll || 0;
     for (const c of tree.children || []) {
       if (c.owned) {
         top.push({ id: c.id, own: true });
         take(c);
-      } else if (!c.children) top.push({ id: c.id, own: false });
-      else {
+      } else if (!c.children) {
+        top.push({ id: c.id, own: false });
+        need += costOf(c.id);
+      } else {
         const g = { id: c.id, have: [], buy: [], scrolls: [] };
         const walk = (n) => {
           if (n.owned) {
             g.have.push(n.id);
             take(n);
-          } else if (!n.children) g.buy.push(n.id);
-          else {
-            if (n.scroll) g.scrolls.push([n.id, n.scroll]);
+          } else if (!n.children) {
+            g.buy.push(n.id);
+            need += costOf(n.id);
+          } else {
+            if (n.scroll) {
+              g.scrolls.push([n.id, n.scroll]);
+              need += n.scroll;
+            }
             n.children.forEach(walk);
           }
         };
@@ -551,8 +589,11 @@ function planRows(plan) {
       }
     }
     // 合不成的（阿哈利姆魔晶）：它自己就是要买的那件
-    if (!tree.children) top.push({ id, own: false });
-    return { id, top, scroll: tree.scroll || 0, groups };
+    if (!tree.children) {
+      top.push({ id, own: false });
+      need += costOf(id);
+    }
+    return { id, top, scroll: tree.scroll || 0, groups, need };
   });
 }
 
@@ -567,10 +608,13 @@ function renderPlan(hero, plan) {
     return;
   }
   const min = state.planMin;
+  const rows = planRows(plan);
+  const totalNeed = rows.reduce((s, r) => s + (r.need || 0), 0);
   planFloat.classList.toggle("min", min);
   planHead.replaceChildren(
     el("span", { class: "plan-title", text: "清单" }),
     el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
+    el("span", { class: `plan-need${totalNeed ? "" : " done"}`, text: totalNeed ? `还差 ${totalNeed}` : "已齐" }),
     // 收起时标题栏上排一溜小图标，知道里面是什么
     min ? el("span", { class: "plan-mini" }, plan.map((id) => icon(id, "ic-mini"))) : el("span", { class: "plan-sp" }),
     el("button", {
@@ -586,7 +630,7 @@ function renderPlan(hero, plan) {
     }),
     el("button", { type: "button", class: "plan-btn", text: "清空", onclick: () => setPlan(hero, []) }),
   );
-  planBody.replaceChildren(...(min ? [] : planCard(hero, plan)));
+  planBody.replaceChildren(...(min ? [] : planCard(hero, plan, rows)));
   placePlan();
 }
 
@@ -596,7 +640,7 @@ function renderPlan(hero, plan) {
  *  每张卷轴都在它那件所在的那一行，一组里有几张时合成一块、鼠标移上去写明细。
  *  一件配件一个小块，只画图标、下面写单价（名字鼠标移上去看），已有的在前、绿框打勾写"已有"，同样的几件挨着。
  *  一行最多：名字那行 4 块（阿哈利姆神杖），中间件那行 6 块（欺诈师斗篷），一行放得下。整件已经有了就只写"已合成" */
-function planCard(hero, plan) {
+function planCard(hero, plan, rows) {
   const same = (ids) => [...new Set(ids)].flatMap((id) => ids.filter((x) => x === id));
   const chip = (id, own) => {
     const it = item(id);
@@ -614,14 +658,24 @@ function planCard(hero, plan) {
   };
   const chips = (have, buy, scrolls) =>
     el("div", { class: "chips" }, same(have).map((id) => chip(id, true)), same(buy).map((id) => chip(id, false)), scrolls.length ? scrollChip(scrolls) : null);
-  const blocks = planRows(plan).map((r, i) =>
+  const blocks = rows.map((r, i) =>
     el(
       "div",
       { class: "pb" },
       el(
         "div",
         { class: "pb-head" },
-        el("span", { class: "pb-item", "data-tip-id": r.id }, icon(r.id, "ic-pb"), el("span", { class: "pb-name", text: name(r.id) })),
+        el(
+          "span",
+          { class: "pb-item", "data-tip-id": r.id },
+          icon(r.id, "ic-pb"),
+          el(
+            "span",
+            { class: "pb-txt" },
+            el("span", { class: "pb-name", text: name(r.id) }),
+            !r.done && r.need > 0 ? el("span", { class: "pb-need", text: `差 ${r.need}` }) : null,
+          ),
+        ),
         r.done
           ? el("span", { class: "pb-done", text: "已合成 ✓" })
           : chips(
@@ -813,12 +867,12 @@ loadPools().then((d) => {
 });
 
 listen("shuffle-state", (st) => {
-  if (st) shuffle = st;
+  if (st?.phase) shuffle = st;
   update();
 });
 invoke("shuffle_status").then(
   (st) => {
-    if (st) shuffle = st;
+    if (st?.phase) shuffle = st;
     update();
   },
   () => {},
