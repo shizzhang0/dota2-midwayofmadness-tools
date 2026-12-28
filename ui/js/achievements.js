@@ -331,7 +331,7 @@ function render() {
     .map(([title, note, ids]) => [title, note, ids.filter((id) => keep("souvenirs", id, nameOf(id)))])
     .filter(([, , ids]) => ids.length)
     .map(([title, note, ids]) =>
-      el("div", { class: "group" }, el("h3", {}, title, note ? el("span", { class: "note", text: note }) : null), el("div", { class: "dgrid" }, ids.map(souvCell))),
+      el("div", { class: "group", "data-grp": title === "专属" ? "exclusive" : "general" }, el("h3", {}, title, el("span", { class: "grp-cnt", text: String(ids.length) }), note ? el("span", { class: "note", text: note }) : null), el("div", { class: "dgrid" }, ids.map(souvCell))),
     );
 
   const empty = (what) => el("p", { class: "empty", text: t ? `没有名字里带"${term.trim()}"的${what}` : todo ? `${what}都打过勾了` : "没有" });
@@ -357,10 +357,17 @@ function render() {
 }
 
 function section(title, done, total, note, body) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
   return el(
     "section",
     { class: "achv-sec" },
-    el("h2", {}, title, el("span", { class: "achv-prog", text: `${done} / ${total}` })),
+    el(
+      "h2",
+      {},
+      title,
+      el("span", { class: "achv-prog", text: `${done} / ${total}` }),
+      el("span", { class: `achv-bar${done >= total && total > 0 ? " full" : ""}`, "aria-hidden": "true" }, el("i", { style: `width:${pct}%` })),
+    ),
     el("p", { class: "achv-note", text: note }),
     body,
   );
@@ -372,7 +379,7 @@ function heroTile([id, h]) {
     "button",
     {
       type: "button",
-      class: `ach-hero${done ? " done" : ""}`,
+      class: `ach-hero attr-${h.attr || ""}${done ? " done" : ""}`,
       "aria-pressed": String(done),
       title: `${h.name}：点一下${done ? "取消" : "打勾"}`,
       onclick: () => toggle("heroes", id),

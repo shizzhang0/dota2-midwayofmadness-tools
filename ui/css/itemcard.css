@@ -103,7 +103,8 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
 .pips { display: flex; gap: 3px; }
 .pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #f6c448; box-shadow: 0 0 3px rgba(246, 196, 72, 0.6); }
 .slots-n { color: #f6c448; font-weight: 600; }
-.facts .stats { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; color: #e9e4f0; font-size: 12px; }
+.facts .stats { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; color: #ece7f2; font-size: 12px; }
+.facts .stats li { padding: 1px 0; }
 .facts .desc { color: #c9c1d6; font-size: 12px; line-height: 1.45; }
 .facts .stats + .desc { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .desc .dh { margin-top: 5px; color: #f6c448; font-weight: 600; }

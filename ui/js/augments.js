@@ -359,7 +359,7 @@ function legend(ctx, cost = true) {
     { class: "aug-legend" },
     el("span", { text: "四档" }),
     ctx.aug.rarities.map((r, i) =>
-      el("span", { class: `lg t${i}` }, el("b", { text: r.name }), cost && r.cost ? el("span", { class: "lg-c", text: `加价 ${r.cost}` }) : null),
+      el("span", { class: `lg t${i}` }, el("span", { class: "lg-dot", "aria-hidden": "true" }), el("b", { text: r.name }), cost && r.cost ? el("span", { class: "lg-c", text: `加价 ${r.cost}` }) : null),
     ),
     cost ? el("span", { class: "lg-note", text: "加价：商店里配件带这档强化，价格多这么多。某档是“—”就是这档没有这项。" }) : null,
   );
