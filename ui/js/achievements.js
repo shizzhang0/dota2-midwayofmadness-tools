@@ -1,9 +1,4 @@
-/** 桌面端「成就」页：自己打勾记两样，记录在 clears.js（存在本机文件里）。
- *  - 木偶王通关：在木偶王（N5）或更高难度下打通过的英雄，按主属性分行。打了勾的，覆盖层在游戏选人界面的头像上也画 ✓
- *  - 纪念品：收集过的，分专属（右下角是哪个英雄）、通用，和纪念品页一样
- *  点一下打勾、再点取消；没打勾的压暗。每块标题旁边是进度（这页例外地显示数量）。
- *  上面一排：搜名字（两块一起筛）、只看还没打勾的、导出 / 导入。
- *  游戏把这些进度存在 V 社服务器上，本机文件和 GSI 都读不到，所以只能手动标。 */
+/** 桌面端「成就」页：收藏殿堂双进度仪表盘 + 截图一键识别导入 + 鎏金通关英雄墙与纪念品图鉴。 */
 import { el } from "./dom.js";
 import { heroIcon } from "./pooldata.js";
 import { itemImg } from "./itemcard.js";
@@ -13,34 +8,22 @@ import { matchesHero, matchesItem } from "./aliases.js";
 
 const $ = (id) => document.getElementById(id);
 
-/** desk.js 给的：{ data, heroes: [[id, 英雄]]（排好的）, souv: { exclusive, general, owner }, attrs: [[属性, 名字]] } */
 let ctx = null;
 let rec = { heroes: new Set(), souvenirs: new Set() };
-let shown = false; // 现在在不在这页
+let shown = false;
 let term = "";
-let todo = false; // 只看还没打勾的
-let msg = null; // 导出到哪了、导入了没有、出错：{ text, bad }
-let scanState = null; // 截图识别确认弹窗：{ result, picked: Set<id>, busy }
+let todo = false;
+let msg = null;
+let scanState = null;
 let modalEl = null;
 
 export function initAchievements(c) {
   ctx = c;
   const file = $("achv-file");
   const shotFile = $("achv-shot-file");
-  $("achv-todo").addEventListener("click", () => {
-    todo = !todo;
-    render();
-  });
-  $("achv-export").addEventListener("click", () =>
-    exportClears().then(
-      (path) => say(`已导出到 ${path}`),
-      (e) => say(`导出失败：${e}`, true),
-    ),
-  );
-  $("achv-import").addEventListener("click", () => file.click());
-  $("achv-shot")?.addEventListener("click", () => shotFile.click());
-  file.addEventListener("change", () => importFile(file));
+  file?.addEventListener("change", () => importFile(file));
   shotFile?.addEventListener("change", () => importShotFile(shotFile));
+
   // 在成就页按 Ctrl+V 直接粘贴截图导入（配合 Win+Shift+S）
   document.addEventListener("paste", (e) => {
     if (!shown) return;
@@ -58,7 +41,6 @@ export function initAchievements(c) {
   });
 }
 
-/** 切到这页 / 离开这页、搜索词变了时调 */
 export function showAchievements(on, q = "") {
   shown = on;
   term = q;
@@ -67,6 +49,21 @@ export function showAchievements(on, q = "") {
     closeModal();
   }
   if (on) render();
+}
+
+function triggerExport() {
+  exportClears().then(
+    (path) => say(`已导出到 ${path}`),
+    (e) => say(`导出失败：${e}`, true),
+  );
+}
+
+function triggerImport() {
+  $("achv-file")?.click();
+}
+
+function triggerShot() {
+  $("achv-shot-file")?.click();
 }
 
 function importShotFile(input) {
@@ -101,7 +98,6 @@ function closeModal() {
 
 function openScanModal(result) {
   const picked = new Set();
-  // 默认只勾选「高置信度、无重图歧义、且本机还没打勾」的项；重图和低置信度让用户手动勾选确认
   for (const it of result.items) {
     if (it.kind === "single" && !it.lowConf && !rec.souvenirs.has(it.id)) {
       picked.add(it.id);
@@ -120,7 +116,6 @@ function renderScanModal() {
   const newSingles = result.items.filter((it) => it.kind === "single" && !rec.souvenirs.has(it.id));
   const existSingles = result.items.filter((it) => it.kind === "single" && rec.souvenirs.has(it.id));
 
-  // 低置信度的放前面提醒用户核对
   newSingles.sort((a, b) => Number(b.lowConf) - Number(a.lowConf) || a.score - b.score);
 
   const togglePick = (id, checked) => {
@@ -287,7 +282,6 @@ function toggle(kind, id) {
   toggleClear(kind, id).catch((e) => say(`没存上：${e}`, true));
 }
 
-/** 导出的文件（{ heroes, souvenirs }），或者最早那种只有英雄的数组；只认得这份数据里有的，合并进来 */
 function importFile(input) {
   const f = input.files[0];
   input.value = "";
@@ -312,9 +306,74 @@ function importFile(input) {
 function render() {
   if (!ctx) return;
   const { data, heroes, souv, attrs } = ctx;
-  $("achv-todo").setAttribute("aria-pressed", String(todo));
   const t = term.trim();
   const keep = (kind, id, name) => (kind === "heroes" ? matchesHero(t, id, name) : matchesItem(t, id, name)) && !(todo && rec[kind].has(id));
+
+  const heroDone = rec.heroes.size;
+  const heroTotal = heroes.length;
+  const heroPct = heroTotal ? Math.round((heroDone / heroTotal) * 100) : 0;
+  const souvDone = rec.souvenirs.size;
+  const souvTotal = souv.all.size;
+  const souvPct = souvTotal ? Math.round((souvDone / souvTotal) * 100) : 0;
+
+  // 顶部三卡收藏殿堂仪表盘
+  const dashboard = el(
+    "div",
+    { class: "achv-dash" },
+    el(
+      "div",
+      { class: "achv-card" },
+      el(
+        "div",
+        { class: "ac-top" },
+        el("span", { class: "ac-lbl", text: "木偶王通关进度" }),
+        el("span", { class: "ac-num gold", text: `${heroDone} / ${heroTotal}` }),
+      ),
+      el("div", { class: `achv-bar${heroDone >= heroTotal && heroTotal > 0 ? " full" : ""}` }, el("i", { style: `width:${heroPct}%` })),
+      el(
+        "div",
+        { class: "ac-sub" },
+        heroDone >= heroTotal && heroTotal > 0
+          ? "全英雄木偶王已通关！"
+          : `完成度 ${heroPct}% · 已打勾英雄将在游戏选人界面自动标出金色 ✓`,
+      ),
+    ),
+    el(
+      "div",
+      { class: "achv-card" },
+      el(
+        "div",
+        { class: "ac-top" },
+        el("span", { class: "ac-lbl", text: "纪念品全收集" }),
+        el("span", { class: "ac-num ok", text: `${souvDone} / ${souvTotal}` }),
+      ),
+      el("div", { class: "achv-bar souv" }, el("i", { style: `width:${souvPct}%` })),
+      el(
+        "div",
+        { class: "ac-sub" },
+        souvDone >= souvTotal && souvTotal > 0
+          ? "全纪念品已收集！"
+          : `完成度 ${souvPct}% · 距离全收集还差 ${souvTotal - souvDone} 件`,
+      ),
+    ),
+    el(
+      "div",
+      { class: "achv-card action" },
+      el(
+        "div",
+        {},
+        el("div", { class: "ac-act-title", text: "✦ 截图一键识别导入" }),
+        el("div", { class: "ac-sub", text: "支持直接 Ctrl+V 粘贴游戏「收集所有纪念品」截图，本机离线核对合并。" }),
+      ),
+      el(
+        "div",
+        { class: "ac-act-btns" },
+        el("button", { type: "button", class: "tb-btn primary", id: "achv-shot", text: "选择 / 粘贴截图", onclick: triggerShot }),
+        el("button", { type: "button", class: "tb-btn", id: "achv-export", title: "存一份到“下载”文件夹", text: "导出", onclick: triggerExport }),
+        el("button", { type: "button", class: "tb-btn", id: "achv-import", title: "从导出的 JSON 合并进现有记录（不删）", text: "导入", onclick: triggerImport }),
+      ),
+    ),
+  );
 
   const heroRows = attrs
     .map(([a, label]) => [label, heroes.filter(([id, h]) => (h.attr || "") === a && keep("heroes", id, h.name))])
@@ -331,24 +390,43 @@ function render() {
     .map(([title, note, ids]) => [title, note, ids.filter((id) => keep("souvenirs", id, nameOf(id)))])
     .filter(([, , ids]) => ids.length)
     .map(([title, note, ids]) =>
-      el("div", { class: "group", "data-grp": title === "专属" ? "exclusive" : "general" }, el("h3", {}, title, el("span", { class: "grp-cnt", text: String(ids.length) }), note ? el("span", { class: "note", text: note }) : null), el("div", { class: "dgrid" }, ids.map(souvCell))),
+      el(
+        "div",
+        { class: "group", "data-grp": title === "专属" ? "exclusive" : "general" },
+        el("h3", {}, title, el("span", { class: "grp-cnt", text: String(ids.length) }), note ? el("span", { class: "note", text: note }) : null),
+        el("div", { class: "dgrid" }, ids.map(souvCell)),
+      ),
     );
+
+  const todoBtn = el("button", {
+    type: "button",
+    class: "tb-btn todo-toggle",
+    id: "achv-todo",
+    "aria-pressed": String(todo),
+    text: todo ? "✓ 只看还没打勾的" : "只看还没打勾的",
+    onclick: () => {
+      todo = !todo;
+      render();
+    },
+  });
 
   const empty = (what) => el("p", { class: "empty", text: t ? `没有名字里带"${term.trim()}"的${what}` : todo ? `${what}都打过勾了` : "没有" });
   $("achv").replaceChildren(
     ...[
+      dashboard,
       msg ? el("p", { class: `achv-msg${msg.bad ? " bad" : ""}`, text: msg.text }) : null,
       section(
         "木偶王通关",
-        rec.heroes.size,
-        heroes.length,
+        heroDone,
+        heroTotal,
         "在木偶王或更高难度下打通过的英雄，点一下打勾、再点取消。打了勾的，进游戏选人界面时头像右上角也有 ✓。",
         heroRows.length ? heroRows : [empty("英雄")],
+        todoBtn,
       ),
       section(
         "纪念品",
-        rec.souvenirs.size,
-        souv.all.size,
+        souvDone,
+        souvTotal,
         "收集过的点一下打勾、再点取消。游戏的「收集所有纪念品」成就要带着它打过第一个首领才算。",
         souvGroups.length ? souvGroups : [empty("纪念品")],
       ),
@@ -356,17 +434,15 @@ function render() {
   );
 }
 
-function section(title, done, total, note, body) {
-  const pct = total ? Math.round((done / total) * 100) : 0;
+function section(title, done, total, note, body, rightEl = null) {
   return el(
     "section",
     { class: "achv-sec" },
     el(
-      "h2",
-      {},
-      title,
-      el("span", { class: "achv-prog", text: `${done} / ${total}` }),
-      el("span", { class: `achv-bar${done >= total && total > 0 ? " full" : ""}`, "aria-hidden": "true" }, el("i", { style: `width:${pct}%` })),
+      "div",
+      { class: "achv-sec-head" },
+      el("h2", {}, el("span", { class: "achv-sec-bar" }), title, el("span", { class: "achv-prog", text: `${done} / ${total}` })),
+      rightEl,
     ),
     el("p", { class: "achv-note", text: note }),
     body,

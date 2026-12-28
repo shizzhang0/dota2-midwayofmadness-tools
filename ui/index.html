@@ -4,20 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Midway of Madness 工具</title>
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/itemcard.css">
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <!-- 自己画的标题栏：空白处按住拖、双击最大化（titlebar.js） -->
+  <!-- 极简自定义标题栏：空白处按住拖、双击最大化（titlebar.js）；全局搜索居中 -->
   <header class="titlebar" data-tauri-drag-region="deep">
-    <div class="brand"><img src="img/app-icon.png" alt=""><span>Midway of Madness 工具</span></div>
-    <nav class="nav" id="nav" aria-label="页面">
-      <button type="button" data-page="items">装备</button>
-      <button type="button" data-page="souvenirs">纪念品</button>
-      <button type="button" data-page="augments">强化词条</button>
-      <button type="button" data-page="achievements">成就</button>
-    </nav>
+    <div class="brand">
+      <img src="img/app-icon.png" alt="">
+      <span class="brand-name">迷乱奇境工具</span>
+      <span class="brand-tag">Midway of Madness</span>
+    </div>
+
+    <div class="tb-center">
+      <div class="search-wrap" id="search-wrap">
+        <svg class="search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <input type="search" class="search" id="search" spellcheck="false" autocomplete="off" placeholder="搜装备名字、俗称或简称">
+        <button type="button" class="search-clear" id="search-clear" title="清空搜索" aria-label="清空搜索" hidden>×</button>
+        <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+      </div>
+    </div>
+
     <div class="win-btns">
       <button type="button" class="win-btn" id="win-min" title="最小化" aria-label="最小化">
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg>
@@ -31,42 +40,69 @@
       </button>
     </div>
   </header>
-  <p class="notice" id="notice" hidden></p>
 
-  <main class="desk">
-    <!-- 上面一排：选英雄（成就页没有）、搜索；强化词条页还有一组分类按钮，成就页是只看没打勾的、导出 / 导入。
-         装备、纪念品：左边按组列格子，右边点中那件的卡片；强化词条：一个技能（一件纪念品）一张卡，排成几栏；
-         成就：木偶王通关的英雄、收集过的纪念品两块，点一下打勾 -->
-    <div class="toolbar" id="toolbar">
-      <div class="hero-pick" id="hero-pick">
-        <button type="button" class="hero-btn" id="hero-btn" aria-haspopup="true" aria-expanded="false"></button>
-        <button type="button" class="hero-clear" id="hero-clear" title="回到全部英雄" aria-label="回到全部英雄" hidden>×</button>
-        <div class="hero-pop" id="hero-pop" hidden></div>
+  <div class="shell">
+    <!-- 左侧常驻窄导航轨 -->
+    <aside class="rail">
+      <nav class="nav" id="nav" aria-label="页面">
+        <button type="button" data-page="items" title="装备池、古董与合成路线">
+          <svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 3.5l2 2-7.8 7.8-2.4.4.4-2.4 7.8-7.8z"/><path d="M5.2 12.8l2 2M4 16l1.8-1.8M11.5 3.5l5 5" opacity=".65"/></svg>
+          <span>装备</span>
+        </button>
+        <button type="button" data-page="souvenirs" title="专属与通用纪念品">
+          <svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l2.2 4.8 5.3.6-4 3.6 1.1 5.2L10 14l-4.6 2.7 1.1-5.2-4-3.6 5.3-.6L10 2.5z"/></svg>
+          <span>纪念品</span>
+        </button>
+        <button type="button" data-page="augments" title="英雄技能、纪念品与物品强化词条">
+          <svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5L16.5 10 10 17.5 3.5 10 10 2.5z"/><path d="M10 6.5L13 10l-3 3.5L7 10l3-3.5z" opacity=".6"/></svg>
+          <span>强化</span>
+        </button>
+        <button type="button" data-page="achievements" title="木偶王通关与纪念品收集记录">
+          <svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 15.5h12M5 13l-1.5-7 4 3L10 4.5 12.5 9l4-3L15 13H5z"/></svg>
+          <span>成就</span>
+        </button>
+      </nav>
+
+      <div class="rail-foot">
+        <button type="button" class="rail-util" id="density-btn" title="切换格子密度（舒适卡片 / 紧凑图标）" aria-pressed="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>
+        </button>
+        <div class="gsi-pill" id="gsi-pill" title="正在检测 GSI 状态…">
+          <span class="gsi-dot" id="gsi-dot"></span>
+          <span class="gsi-lbl">GSI</span>
+        </div>
       </div>
-      <div class="search-wrap" id="search-wrap">
-        <svg class="search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
-        <input type="search" class="search" id="search" spellcheck="false" autocomplete="off">
-        <button type="button" class="search-clear" id="search-clear" title="清空搜索" aria-label="清空搜索" hidden>×</button>
-        <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+    </aside>
+
+    <!-- 主工作区 -->
+    <main class="desk">
+      <p class="notice" id="notice" hidden></p>
+
+      <!-- 上下文英雄横幅 & 分组筛选条（成就页自动隐藏） -->
+      <div class="toolbar" id="toolbar">
+        <div class="hero-banner" id="hero-banner"></div>
+        <div class="tb-controls">
+          <div class="seg" id="list-tabs" role="tablist" aria-label="分类筛选" hidden></div>
+          <div class="seg" id="aug-tabs" role="tablist" aria-label="强化分类" hidden></div>
+          <div class="hero-pick" id="hero-pick">
+            <button type="button" class="hero-btn" id="hero-btn" aria-haspopup="true" aria-expanded="false"></button>
+            <button type="button" class="hero-clear" id="hero-clear" title="回到全部英雄" aria-label="回到全部英雄" hidden>×</button>
+            <div class="hero-pop" id="hero-pop" hidden></div>
+          </div>
+        </div>
       </div>
-      <div class="seg" id="list-tabs" role="tablist" aria-label="分类筛选" hidden></div>
-      <div class="seg" id="aug-tabs" role="tablist" aria-label="强化分类" hidden></div>
-      <!-- 成就页：只看还没打勾的、导出 / 导入（achievements.js） -->
-      <div class="achv-tools" id="achv-tools" hidden>
-        <button type="button" class="tb-btn" id="achv-todo" aria-pressed="false">只看还没打勾的</button>
-        <button type="button" class="tb-btn" id="achv-export" title="存一份到“下载”文件夹">导出</button>
-        <button type="button" class="tb-btn" id="achv-import" title="从导出的文件读回来，合并进现有记录（不删）">导入</button>
-        <button type="button" class="tb-btn primary" id="achv-shot" title="选择或直接 Ctrl+V 粘贴游戏「收集所有纪念品」截图，确认后合并">截图导入</button>
-        <input type="file" id="achv-file" accept=".json,application/json" hidden>
-        <input type="file" id="achv-shot-file" accept="image/*" hidden>
+
+      <div class="browse" id="browse">
+        <div class="list" id="list"></div>
+        <aside class="side" id="side"></aside>
       </div>
-    </div>
-    <div class="browse" id="browse">
-      <div class="list" id="list"></div>
-      <aside class="side" id="side"></aside>
-    </div>
-    <div class="augs" id="augs" hidden></div>
-    <div class="achv" id="achv" hidden></div>
-  </main>
+      <div class="augs" id="augs" hidden></div>
+      <div class="achv" id="achv" hidden></div>
+
+      <!-- 成就页隐藏文件选择器 -->
+      <input type="file" id="achv-file" accept=".json,application/json" hidden>
+      <input type="file" id="achv-shot-file" accept="image/*" hidden>
+    </main>
+  </div>
 </body>
 </html>

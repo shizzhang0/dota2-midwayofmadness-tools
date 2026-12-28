@@ -1,15 +1,6 @@
-/** 物品的配方卡片：上面配方（像游戏商店，只画一层），下面"能合成"和详情（强化槽、属性、主动 / 被动说明）。
- *  覆盖层（挂在格子旁边）和桌面端装备页共用，样式在 css/itemcard.css。
- *
- *    这件
- *    ├ 几种配法都要的配件（同样的几件分开画、挨着放）
- *    ├ 有别的配法时：一个框，几种配法里不一样的那部分，中间写"或"（按游戏文件里的顺序）
- *    └ 卷轴（要的话）
- *
- *  只画怎么配，不看身上有什么。还能再拆的配件点一下钻进去看它的配方，上面的路径点回去。
- *  配方放最上面：这件的图标在卡片顶上，换选中时配方也不会被长短不一的说明挤得上下跳。
- *  下面列格子里哪些东西用得到它（往下几层、几种配法都算，最多 7 件）：直接用它合成的排前面，
- *  各自按格子顺序（价格从高到低）。 */
+/** 物品的配方卡片：顶部典藏头图（桌面/覆盖层自适应）、合成路线蓝图（只画一层）、
+ *  "能合成"和详情（强化槽、属性、主动 / 被动分色区块）。
+ *  覆盖层（挂在格子旁边）和桌面端装备页共用，样式在 css/itemcard.css。 */
 import { el } from "./dom.js";
 import { buildTree, contains, itemIcon } from "./pooldata.js";
 
@@ -82,12 +73,57 @@ export function recipeCard(
       : null;
 
   const it = item(cur.id);
-  const top = el(
+  const isSouv = cur.id.startsWith("item_dark_carnival_relic_");
+  const offerState = only.has(cur.id) ? "only" : offer.has(cur.id) ? "also" : null;
+
+  // 顶部典藏头卡（物品图、名称、古董/纪念品/特惠徽标、金币与强化槽）
+  const offerBadge = offerState
+    ? el("span", {
+        class: "offer-tag",
+        title: offerState === "only" ? "只能从限时特惠刷到：整件买、打折" : "限时特惠也可能刷出这件（打折），平时也能买、能合成",
+        text: "限时特惠",
+      })
+    : null;
+  const showcase = el(
     "div",
-    { class: "tbox root", title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
-    el("span", { class: "tic" }, icon(cur.id, "ic-root")),
-    el("span", { class: "tn", text: it.name }),
-    it.cost ? el("span", { class: "tc", text: String(it.cost) }) : null,
+    { class: `ic-showcase${it.antique ? " antique" : ""}${isSouv ? " souv" : ""}` },
+    el(
+      "div",
+      { class: "ic-sh-top" },
+      el("span", { class: "ic-sh-art" }, icon(cur.id, "ic-root")),
+      el(
+        "div",
+        { class: "ic-sh-meta" },
+        el(
+          "div",
+          { class: "ic-sh-title" },
+          el("span", { class: "ic-sh-name", text: it.name }),
+          it.antique ? el("span", { class: "ic-badge-ant", text: "古董" }) : null,
+          isSouv ? el("span", { class: "ic-badge-souv", text: "纪念品" }) : null,
+        ),
+        it.cost || offerBadge
+          ? el(
+              "div",
+              { class: "ic-sh-sub" },
+              it.cost ? el("span", { class: "ic-sh-cost" }, el("span", { class: "coin-dot", "aria-hidden": "true" }), `${it.cost} 金`) : null,
+              offerBadge,
+            )
+          : null,
+      ),
+    ),
+    it.slots
+      ? el(
+          "div",
+          { class: "ic-sh-slots", title: `强化槽 ${it.slots} 个：配方拆到底有几件基础物品就有几个，基础物品 1 个` },
+          el("span", { class: "slots-l", text: "强化槽位" }),
+          el(
+            "span",
+            { class: "slots-in" },
+            el("span", { class: "pips" }, Array.from({ length: it.slots }, () => el("i"))),
+            el("span", { class: "slots-n", text: String(it.slots) }),
+          ),
+        )
+      : null,
   );
 
   // 一格一件：配方要两个护腕就画两格，不写 ×2
@@ -115,17 +151,19 @@ export function recipeCard(
 
   // 只能从特惠拿到的整件买，配方不画（配件也凑不齐）
   let kids = [];
+  let hasDrillable = false;
   if (cur.routes && !only.has(cur.id)) {
     const routes = cur.routes; // 不看身上有什么，按游戏文件里的顺序
     const common = commonIds(routes.map((r) => r.ids));
-    kids = parts(splitOff(routes[0].children, common)[0]);
+    const sharedNodes = splitOff(routes[0].children, common)[0];
+    kids = parts(sharedNodes);
+    hasDrillable = routes.some((r) => r.children.some((c) => !!item(c.id).recipe));
     if (routes.length > 1) {
       const rest = routes.map((r) => splitOff(r.children, common)[1]);
       kids.push(
         el(
           "div",
           { class: "choice", title: "这几种配法任选一种" },
-          // "或"和后面那种配法连在一起；放不下一行时 fitChoices 给框加 stack，一种一行、"或"夹在中间
           rest.map((nodes, i) => {
             const opt = el("div", { class: "opt" }, parts(nodes));
             return i ? el("div", { class: "alt" }, el("span", { class: "or", text: "或" }), opt) : opt;
@@ -146,28 +184,51 @@ export function recipeCard(
     }
   }
 
+  const treeRootPill = el(
+    "div",
+    { class: "troot-pill", title: it.cost ? `${it.name} · ${it.cost} 金` : it.name },
+    icon(cur.id, "ic-sm"),
+    el("span", { class: "trp-n", text: it.name }),
+    it.cost ? el("span", { class: "trp-c", text: String(it.cost) }) : null,
+  );
+
+  const treeBox = kids.length
+    ? el(
+        "div",
+        { class: "tree-box" },
+        el(
+          "div",
+          { class: "tree-bar" },
+          el("span", { text: "合成路线" }),
+          hasDrillable ? el("span", { class: "tree-hint", text: "点金框配件可下钻 ↳" }) : null,
+        ),
+        el(
+          "div",
+          { class: "tree" },
+          el("div", { class: "troot" }, treeRootPill, el("div", { class: "kids" }, kids.map((k) => el("div", { class: "tnode" }, k)))),
+        ),
+      )
+    : null;
+
   const all = targets.filter((tg) => tg !== cur.id && contains(tg, cur.id, data.items));
   const direct = (tg) => data.items[tg]?.recipe?.some((route) => route.includes(cur.id));
   const uses = [...all.filter(direct), ...all.filter((tg) => !direct(tg))];
+  const btnNodes = buttons ? buttons(cur).filter(Boolean) : [];
+
   return el(
     "div",
     { class: "detail" },
-    buttons ? buttons(cur) : null,
+    btnNodes.length ? el("div", { class: "detail-bar" }, btnNodes) : null,
     crumbs,
-    el(
-      "div",
-      { class: "tree" },
-      el("div", { class: "troot" }, top, kids.length ? el("div", { class: "kids" }, kids.map((k) => el("div", { class: "tnode" }, k))) : null),
-    ),
-    // 池子里没有的：说一下它是怎么来的
+    showcase,
+    treeBox,
     combo.includes(cur.id) ? el("p", { class: "combo-note", text: "不在本英雄池子里：配件都买得到、不要卷轴，凑齐自动合成" }) : null,
-    only.has(cur.id) ? el("p", { class: "combo-note", text: onlyNote }) : null,
+    only.has(cur.id) ? el("p", { class: "combo-note offer-only", text: onlyNote }) : null,
     uses.length
       ? el(
           "div",
           { class: "uses" },
           el("span", { class: "uses-label", text: "能合成" }),
-          // 一行放不下时折到下一行，和第一件对齐，不跑到"能合成"底下
           el(
             "div",
             { class: "uses-list" },
@@ -182,33 +243,53 @@ export function recipeCard(
           ),
         )
       : null,
-    facts(data, cur.id, only.has(cur.id) ? "only" : offer.has(cur.id) ? "also" : null),
+    facts(data, cur.id, null, { hideHeader: true }),
     after ? after(cur) : null,
   );
 }
 
-/** 详情（游戏里鼠标移到物品上看到的那些）：强化槽、属性、主动 / 被动说明，和上面的配方之间一条线；什么都没有时是 null。
- *  offer："also"（限时特惠也可能刷出）、"only"（只能从限时特惠刷到）时强化槽右边挂"限时特惠"标签 */
-export function facts(data, id, offer = null) {
+/** 详情：强化槽（ItemTip 独立使用时保留）、属性标签格、主动 / 被动分块说明。
+ *  offer："also" / "only" 时在强化槽旁挂"限时特惠"标签；hideHeader: true 时（已在 showcase 画过强化槽）只画属性与说明 */
+export function facts(data, id, offer = null, { hideHeader = false } = {}) {
   const it = data.items[id] || { name: id };
   const stats = it.stats || [];
-  // "主动：xxx""被动：xxx"这种是小标题；空行只是分段，不画
-  const desc = (it.desc || "")
-    .split("\n")
-    .filter((l) => l.trim())
-    .map((l) => el("div", { class: /^(主动|被动|开关|使用|切换)：/.test(l) ? "dh" : "dl", text: l }));
-  if (!it.slots && !offer && !stats.length && !desc.length) return null;
-  const tag = offer
-    ? el("span", {
-        class: "offer-tag",
-        title: offer === "only" ? "只能从限时特惠刷到：整件买、打折" : "限时特惠也可能刷出这件（打折），平时也能买、能合成",
-        text: "限时特惠",
-      })
-    : null;
+  const rawLines = (it.desc || "").split("\n").filter((l) => l.trim());
+  const showHead = !hideHeader && (it.slots || offer);
+  if (!showHead && !stats.length && !rawLines.length) return null;
+
+  // 把主动/被动/开关/使用/切换拆成独立信息块，普通说明归组
+  const sections = [];
+  for (const line of rawLines) {
+    const m = line.match(/^(主动|被动|开关|使用|切换)：(.*)$/);
+    if (m) {
+      sections.push({ kind: m[1], head: line, lines: [] });
+    } else if (sections.length) {
+      sections.at(-1).lines.push(line);
+    } else {
+      sections.push({ kind: "plain", head: null, lines: [line] });
+    }
+  }
+
+  const tag =
+    !hideHeader && offer
+      ? el("span", {
+          class: "offer-tag",
+          title: offer === "only" ? "只能从限时特惠刷到：整件买、打折" : "限时特惠也可能刷出这件（打折），平时也能买、能合成",
+          text: "限时特惠",
+        })
+      : null;
+
+  const statNode = (s) => {
+    const m = s.match(/^([+-]?\d[\d.,]*%?)\s+(.+)$/);
+    return m
+      ? el("li", {}, el("b", { text: m[1] }), " ", el("span", { text: m[2] }))
+      : el("li", { text: s });
+  };
+
   return el(
     "div",
-    { class: "facts" },
-    it.slots || tag
+    { class: `facts${hideHeader ? " compact-top" : ""}` },
+    showHead
       ? el(
           "div",
           { class: "slots" },
@@ -224,8 +305,23 @@ export function facts(data, id, offer = null) {
           tag,
         )
       : null,
-    stats.length ? el("ul", { class: "stats" }, stats.map((l) => el("li", { text: l }))) : null,
-    desc.length ? el("div", { class: "desc" }, desc) : null,
+    stats.length ? el("ul", { class: "stats" }, stats.map(statNode)) : null,
+    sections.length
+      ? el(
+          "div",
+          { class: "desc" },
+          sections.map((sec) =>
+            sec.head
+              ? el(
+                  "div",
+                  { class: `desc-blk kind-${sec.kind === "主动" || sec.kind === "使用" ? "act" : "pas"}` },
+                  el("div", { class: "dh", text: sec.head }),
+                  sec.lines.map((l) => el("div", { class: "dl", text: l })),
+                )
+              : el("div", { class: "desc-plain" }, sec.lines.map((l) => el("div", { class: "dl", text: l }))),
+          ),
+        )
+      : null,
   );
 }
 
