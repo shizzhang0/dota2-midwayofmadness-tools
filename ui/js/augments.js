@@ -62,7 +62,7 @@ function heroModel(ctx, match, augHit) {
   let count = 0;
   const sections = [];
   for (const hid of ids) {
-    const heroHit = matchesHero(term, hid, ctx.data.heroes[hid]?.name);
+    const heroHit = matchesHero(ctx.term, hid, ctx.data.heroes[hid]?.name);
     const abilities = [];
     for (const ab of ctx.aug.heroes[hid] || []) {
       const augs = heroHit || match(ab.name) ? ab.augments : ab.augments.filter(augHit);
@@ -132,7 +132,7 @@ function souvenirModel(ctx, match, augHit) {
     for (const id of g.ids) {
       const s = ctx.aug.souvenirs[id];
       if (!s) continue;
-      const augs = matchesItem(term, id, s.name) ? s.augments : s.augments.filter(augHit);
+      const augs = matchesItem(ctx.term, id, s.name) ? s.augments : s.augments.filter(augHit);
       if (!augs.length) continue;
       rows.push({ id, s, augs });
       count += augs.length;
