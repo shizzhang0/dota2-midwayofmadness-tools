@@ -1,60 +1,225 @@
-/* 物品的配方卡片（js/itemcard.js）：覆盖层和桌面端装备页共用。
-   放在各自的样式表后面加载（.noimg 要盖过图标格子的 display: block）。
-   字号、颜色跟着放它的容器走：覆盖层 13px，桌面端放卡片的地方也设成 13px */
+/* 物品典藏卡片与合成路线蓝图（js/itemcard.js）：覆盖层和桌面端装备页共用。
+ * 放在各自的样式表后面加载（.noimg 要盖过图标格子的 display: block）。 */
 
 /* 物品图原图 88×64，纪念品 64×64（.sq） */
-.ic-root, .ic-node, .ic-sm { display: block; flex: none; border-radius: 3px; object-fit: cover; }
+.ic-root, .ic-node, .ic-sm { display: block; flex: none; border-radius: 4px; object-fit: cover; }
 .noimg { display: inline-block; background: rgba(255, 255, 255, 0.08); }
 
-/* ---- 合成树（商店那种）：成品在上，配件往下分叉 ---- */
-.detail { --tree-line: rgba(255, 255, 255, 0.38); padding: 6px 0 0; }
-.tree { display: flex; justify-content: center; }
-.troot { display: flex; flex-direction: column; align-items: center; }
+.detail {
+  --tree-line: rgba(244, 197, 83, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 4px;
+}
 
-.tbox { display: flex; flex-direction: column; align-items: center; width: 62px; text-align: center; }
-.tic { position: relative; display: block; padding: 1px; border: 1px solid transparent; border-radius: 4px; }
-.ic-root { width: 66px; height: 48px; }
+/* 覆盖层顶部操作条（加入清单 / 关闭 ×） */
+.detail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.detail-bar:has(> .card-close:only-child) {
+  justify-content: flex-end;
+}
+
+/* 往下点过时的路径胶囊：前面的能点回去 */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--r-sm, 6px);
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.075));
+  font-size: 11px;
+}
+.crumb {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #d4b96e;
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+.crumb:hover { background: rgba(244, 197, 83, 0.14); color: var(--accent, #f4c553); }
+.crumb.cur { color: var(--text, #f5effa); font-weight: 600; cursor: default; }
+.crumb-sep { color: var(--faint, #6f6482); }
+
+/* ---- 顶部典藏头卡 ---- */
+.ic-showcase {
+  padding: 10px 11px;
+  border-radius: var(--r-md, 8px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(0, 0, 0, 0.2));
+  border: 1px solid var(--line, #34264a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.ic-showcase.antique {
+  background: var(--grad-antique, linear-gradient(180deg, rgba(244, 197, 83, 0.15), #241935 55%, #191024));
+  border-color: var(--line-gold, rgba(244, 197, 83, 0.34));
+  box-shadow: inset 0 1px 0 rgba(244, 197, 83, 0.16), 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.ic-showcase.souv {
+  background: linear-gradient(180deg, rgba(95, 211, 194, 0.1), #211732 58%, #181024);
+  border-color: rgba(95, 211, 194, 0.3);
+}
+.ic-sh-top { display: flex; align-items: center; gap: 11px; }
+.ic-sh-art {
+  flex: none;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.ic-showcase.antique .ic-sh-art { border-color: rgba(244, 197, 83, 0.48); }
+.ic-root { width: 62px; height: 45px; }
+.ic-root.sq { width: 46px; height: 46px; }
+.ic-sh-meta { flex: 1; min-width: 0; }
+.ic-sh-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ic-sh-name { color: var(--text, #f5effa); font-size: 14.5px; font-weight: 700; line-height: 1.25; }
+.ic-badge-ant, .ic-badge-souv {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+}
+.ic-badge-ant {
+  background: rgba(244, 197, 83, 0.16);
+  border: 1px solid rgba(244, 197, 83, 0.38);
+  color: var(--accent, #f4c553);
+}
+.ic-badge-souv {
+  background: rgba(95, 211, 194, 0.14);
+  border: 1px solid rgba(95, 211, 194, 0.35);
+  color: var(--teal, #5fd3c2);
+}
+.ic-sh-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+.ic-sh-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent, #f4c553);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.coin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff0b3, #e6a825);
+  box-shadow: 0 0 6px rgba(244, 197, 83, 0.55);
+  flex: none;
+}
+.ic-sh-slots {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted, #988cab);
+}
+
+/* ---- 合成路线蓝图卡 ---- */
+.tree-box {
+  padding: 9px 8px 10px;
+  border-radius: var(--r-md, 8px);
+  background: rgba(8, 5, 14, 0.42);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.075));
+}
+.tree-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 2px;
+  font-size: 11px;
+  color: var(--muted, #988cab);
+}
+.tree-hint { color: var(--accent, #f4c553); opacity: 0.88; font-size: 10.5px; }
+
+.tree { display: flex; justify-content: center; }
+.troot { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+.troot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 6px;
+  background: var(--panel-hi, #2b1e40);
+  border: 1px solid var(--line-gold, rgba(244, 197, 83, 0.3));
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text, #f5effa);
+}
+.trp-c { color: var(--accent, #f4c553); font-variant-numeric: tabular-nums; font-size: 11px; }
+
+.tbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 60px;
+  padding: 4px 2px 3px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(32, 22, 48, 0.72);
+  text-align: center;
+  transition: border-color 130ms, background 130ms, transform 120ms, box-shadow 130ms;
+}
+.tic { position: relative; display: block; border-radius: 4px; overflow: hidden; }
 .ic-node { width: 46px; height: 33px; }
 .tbox .tic .sq { width: 33px; height: 33px; }
 .tn {
   display: -webkit-box;
-  margin-top: 2px;
+  margin-top: 3px;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  /* 两行时两行一样长，不会剩一个字掉到第二行（Eul的神圣法 / 杖） */
   text-wrap: balance;
-  color: #cfc6dc;
-  font-size: 11px;
-  line-height: 1.25;
+  color: var(--text-dim, #d2c8e0);
+  font-size: 10.5px;
+  line-height: 1.22;
 }
-.tc { color: #b59a52; font-size: 10px; font-variant-numeric: tabular-nums; }
-
-.tbox.root { width: 110px; }
-.tbox.root .tn { font-size: 13px; font-weight: 600; color: #f3ecd9; }
-.tbox.root .tc { color: #f6c448; font-size: 12px; }
-/* 纪念品（桌面端纪念品页）：方图标在最上面 */
-.tbox.root .tic .sq { width: 48px; height: 48px; }
-/* 配方只画怎么配，不标有没有（看清单卡片） */
+.tc { color: #d6b662; font-size: 10px; font-variant-numeric: tabular-nums; margin-top: 1px; }
 
 /* 连线：父节点往下一竖，兄弟之间一横，再各自往下一竖 */
-.kids { position: relative; display: flex; justify-content: center; padding-top: 8px; }
-.kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 8px; border-left: 1px solid var(--tree-line); }
-.tnode { position: relative; display: flex; flex-direction: column; align-items: center; padding: 8px 2px 0; }
-.tnode::before, .tnode::after { content: ""; position: absolute; top: 0; width: 50%; height: 8px; border-top: 1px solid var(--tree-line); }
+.kids { position: relative; display: flex; justify-content: center; padding-top: 9px; }
+.kids::before { content: ""; position: absolute; top: 0; left: 50%; height: 9px; border-left: 1.5px solid var(--tree-line); }
+.tnode { position: relative; display: flex; flex-direction: column; align-items: center; padding: 9px 2px 0; }
+.tnode::before, .tnode::after { content: ""; position: absolute; top: 0; width: 50%; height: 9px; border-top: 1.5px solid var(--tree-line); }
 .tnode::before { right: 50%; }
-.tnode::after { left: 50%; border-left: 1px solid var(--tree-line); }
+.tnode::after { left: 50%; border-left: 1.5px solid var(--tree-line); }
 .tnode:first-child::before, .tnode:last-child::after { border-top: 0; }
 .tnode:only-child::before { display: none; }
 
-/* 还能再拆的配件：平时不标，鼠标移上去发亮，点一下钻进去 */
-button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.tbox.open .tic { transition: border-color 120ms, box-shadow 120ms; }
-.tbox.open:hover .tic { border-color: #f6c448; box-shadow: 0 0 6px rgba(246, 196, 72, 0.55); }
-.tbox.open:hover .tn { color: #f6c448; }
-.tbox.scroll .tn { color: #c9b77a; }
+/* 还能再拆的配件：带微妙金边提示，点一下钻进去 */
+button.tbox { color: inherit; font: inherit; cursor: pointer; }
+.tbox.open {
+  border-color: rgba(244, 197, 83, 0.34);
+  background: linear-gradient(180deg, rgba(244, 197, 83, 0.08), rgba(32, 22, 48, 0.85));
+}
+.tbox.open:hover {
+  border-color: var(--accent, #f4c553);
+  background: linear-gradient(180deg, rgba(244, 197, 83, 0.16), rgba(43, 30, 64, 0.95));
+  box-shadow: 0 4px 12px rgba(244, 197, 83, 0.2);
+  transform: translateY(-1px);
+}
+.tbox.open:hover .tn { color: var(--accent, #f4c553); }
+.tbox.scroll {
+  border-color: rgba(244, 197, 83, 0.2);
+  background: rgba(244, 197, 83, 0.06);
+}
+.tbox.scroll .tn { color: #d6c082; }
 
-/* 几种配法任选一种。一行放得下就一行，放不下（.stack）就一种一行、"或"夹在中间；别的配件和卷轴不缩 */
+/* 几种配法任选一种 */
 .tnode:has(> .choice) { min-width: 0; }
 .choice {
   display: flex;
@@ -62,50 +227,136 @@ button.tbox { padding: 0; border: 0; background: none; color: inherit; font: inh
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
-  padding: 4px 3px 2px;
-  border: 1px dashed rgba(255, 255, 255, 0.22);
-  border-radius: 6px;
+  padding: 4px 3px 3px;
+  border: 1px dashed rgba(244, 197, 83, 0.3);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.18);
 }
-.opt { display: flex; gap: 2px; padding: 3px 1px 2px; border-radius: 5px; }
+.opt { display: flex; gap: 3px; padding: 2px 1px; border-radius: 5px; }
 .alt { display: flex; }
-.or { align-self: center; padding: 0 3px 14px; color: #8d8399; font-size: 11px; }
+.or { align-self: center; padding: 0 3px 12px; color: var(--muted, #988cab); font-size: 11px; }
 .choice.stack { flex-direction: column; flex-wrap: nowrap; align-items: center; }
 .choice.stack .alt { flex-direction: column; align-items: center; }
-.choice.stack .or { padding: 0 0 1px; line-height: 13px; }
+.choice.stack .or { padding: 2px 0; line-height: 13px; }
 
-/* 往下点过时的路径：前面的能点回去 */
-.crumbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; margin-bottom: 8px; font-size: 11px; }
-.crumb { padding: 1px 5px; border: 0; border-radius: 4px; background: none; color: #c9b77a; font: inherit; cursor: pointer; }
-.crumb:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
-.crumb.cur { color: #e9e4f0; cursor: default; }
-.crumb-sep { color: #6f6680; }
-
-/* 池子里没有、配件凑齐自动合成的：配方下面一行说明 */
-.combo-note { margin: 8px 0 0; color: #9a90aa; font-size: 11px; text-align: center; }
+/* 说明条 */
+.combo-note {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: var(--r-sm, 6px);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.075));
+  color: var(--muted, #988cab);
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+.combo-note.offer-only {
+  background: rgba(223, 75, 96, 0.08);
+  border-color: rgba(223, 75, 96, 0.28);
+  color: #f3a6ae;
+}
 
 /* 能合成 */
-/* 左边"能合成"，右边一件件往后排，放不下折行时和第一件对齐 */
-.uses { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; color: #cfc6dc; font-size: 12px; }
-.uses-label { flex: none; color: #9a90aa; font-size: 11px; line-height: 21px; }
-.uses-list { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
-/* 点一件就换成看那件：和上面的路径一样，鼠标移上去变金色 */
-.use { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 3px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
-.use:hover { background: rgba(255, 255, 255, 0.08); color: #f6c448; }
+.uses {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--r-sm, 6px);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.075));
+  color: var(--text-dim, #d2c8e0);
+  font-size: 12px;
+}
+.uses-label { flex: none; color: var(--muted, #988cab); font-size: 11px; line-height: 22px; }
+.uses-list { display: flex; flex-wrap: wrap; gap: 3px 5px; min-width: 0; }
+.use {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+.use:hover {
+  background: rgba(244, 197, 83, 0.14);
+  border-color: rgba(244, 197, 83, 0.35);
+  color: var(--accent, #f4c553);
+}
 .ic-sm { width: 24px; height: 17px; border-radius: 2px; }
 .ic-sm.sq { width: 17px; height: 17px; }
 
-/* ---- 详情：配方下面，强化槽、属性、主动 / 被动，和游戏里鼠标移到物品上看到的一样；和配方之间一条线 ---- */
-.facts { margin-top: 10px; padding: 8px 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-.slots { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; color: #9a90aa; font-size: 11px; }
-.slots-in { display: flex; align-items: center; gap: 6px; }
-/* 限时特惠也可能刷出 / 只能从特惠刷到：强化槽右边一个红色小标签 */
-.offer-tag { padding: 0 6px; border: 1px solid rgba(224, 68, 58, 0.6); border-radius: 4px; background: rgba(224, 68, 58, 0.15); color: #ff8f84; line-height: 16px; cursor: help; }
-.pips { display: flex; gap: 3px; }
-.pips i { width: 7px; height: 7px; transform: rotate(45deg); background: #f6c448; box-shadow: 0 0 3px rgba(246, 196, 72, 0.6); }
-.slots-n { color: #f6c448; font-weight: 600; }
-.facts .stats { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; color: #ece7f2; font-size: 12px; }
-.facts .stats li { padding: 1px 0; }
-.facts .desc { color: #c9c1d6; font-size: 12px; line-height: 1.45; }
-.facts .stats + .desc { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-.desc .dh { margin-top: 5px; color: #f6c448; font-weight: 600; }
-.desc .dh:first-child { margin-top: 0; }
+/* ---- 详情：强化槽、属性双列格、主动 / 被动信息块 ---- */
+.facts { display: flex; flex-direction: column; gap: 8px; }
+.facts:not(.compact-top) { margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.slots { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted, #988cab); font-size: 11px; }
+.slots-in { display: inline-flex; align-items: center; gap: 6px; }
+.offer-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--crimson-line, rgba(223, 75, 96, 0.55));
+  border-radius: 4px;
+  background: var(--crimson-soft, rgba(223, 75, 96, 0.16));
+  color: #ff98a2;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 15px;
+  cursor: help;
+}
+.pips { display: inline-flex; gap: 4px; align-items: center; }
+.pips i {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: var(--accent, #f4c553);
+  box-shadow: 0 0 6px rgba(244, 197, 83, 0.7);
+}
+.slots-n { color: var(--accent, #f4c553); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.facts .stats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  color: var(--text, #f5effa);
+  font-size: 12px;
+}
+.facts .stats li {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.065));
+  line-height: 1.3;
+}
+.facts .stats li b { color: var(--text, #f5effa); font-weight: 700; font-variant-numeric: tabular-nums; }
+.facts .stats li span { color: var(--muted, #988cab); }
+
+.facts .desc { display: flex; flex-direction: column; gap: 6px; color: var(--text-dim, #d2c8e0); font-size: 12px; line-height: 1.48; }
+.desc-blk {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.075));
+  background: rgba(255, 255, 255, 0.03);
+}
+.desc-blk.kind-act {
+  background: rgba(223, 75, 96, 0.08);
+  border-color: rgba(223, 75, 96, 0.25);
+}
+.desc-blk.kind-pas {
+  background: rgba(244, 197, 83, 0.055);
+  border-color: rgba(244, 197, 83, 0.2);
+}
+.desc-plain {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+}
+.desc .dh { color: var(--accent, #f4c553); font-weight: 700; margin-bottom: 3px; }
+.desc .dl + .dl { margin-top: 3px; }

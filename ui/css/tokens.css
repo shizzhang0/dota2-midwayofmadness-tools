@@ -1,0 +1,81 @@
+/* 迷乱奇境工具 · 共享设计令牌（方案 A：暗黑马戏团 × 魔典 HUD）
+ * 桌面端（index.html）与游戏内覆盖层（overlay.html）共用此视觉基因。 */
+
+:root {
+  /* 背景与表面层次：深曜石紫黑 + 暗紫绒面 */
+  --bg-deep: #0b0711;
+  --bg: #120c1b;
+  --surface: #181024;
+  --panel: #201630;
+  --panel-hi: #2b1e40;
+  --panel-elev: #32234a;
+
+  /* 覆盖层半透明底色 */
+  --hud-bg: rgba(16, 10, 24, 0.91);
+  --hud-bg-strong: rgba(14, 9, 22, 0.96);
+
+  /* 线条与鎏金描边 */
+  --line: #34264a;
+  --line-soft: rgba(255, 255, 255, 0.075);
+  --line-gold: rgba(244, 197, 83, 0.28);
+  --line-gold-hi: rgba(244, 197, 83, 0.58);
+
+  /* 文字层次 */
+  --text: #f5effa;
+  --text-dim: #d2c8e0;
+  --muted: #988cab;
+  --faint: #6f6482;
+
+  /* 主题强调色：复古鎏金 + 马戏团绯红 */
+  --accent: #f4c553;
+  --accent-bright: #ffe18f;
+  --accent-soft: rgba(244, 197, 83, 0.14);
+  --accent-glow: rgba(244, 197, 83, 0.28);
+  --crimson: #df4b60;
+  --crimson-soft: rgba(223, 75, 96, 0.16);
+  --crimson-line: rgba(223, 75, 96, 0.48);
+
+  /* 状态与语义色 */
+  --ok: #6fcf8e;
+  --ok-soft: rgba(111, 207, 142, 0.14);
+  --warn: #f0b45a;
+  --bad: #ef6b6b;
+  --teal: #5fd3c2;
+  --blue: #7ab8f5;
+
+  /* 渐变表面 */
+  --grad-card: linear-gradient(180deg, #261a38 0%, #191125 100%);
+  --grad-card-hi: linear-gradient(180deg, #302147 0%, #201630 100%);
+  --grad-antique: linear-gradient(180deg, rgba(244, 197, 83, 0.15) 0%, #241935 55%, #191024 100%);
+  --grad-crimson-gold: linear-gradient(90deg, var(--crimson), var(--accent));
+
+  /* 圆角与阴影 */
+  --r-sm: 5px;
+  --r-md: 8px;
+  --r-lg: 11px;
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.52);
+  --shadow-hud: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.65);
+
+  /* 英雄主属性色 */
+  --c-str: #e65c50;
+  --c-agi: #6fcf8e;
+  --c-int: #62b2f7;
+  --c-all: #c78ff5;
+
+  color-scheme: dark;
+}
+
+.attr-str { --attr: var(--c-str); }
+.attr-agi { --attr: var(--c-agi); }
+.attr-int { --attr: var(--c-int); }
+.attr-all { --attr: var(--c-all); }
+
+/* 强化词条七档色（普通到传说 + 远古/神圣/不朽） */
+.t0 { --tier: #62d46c; }
+.t1 { --tier: #5aa4f7; }
+.t2 { --tier: #c784f8; }
+.t3 { --tier: #f4c553; }
+.t4 { --tier: #ff8f3d; }
+.t5 { --tier: #6ff2ff; }
+.t6 { --tier: #c48bff; }

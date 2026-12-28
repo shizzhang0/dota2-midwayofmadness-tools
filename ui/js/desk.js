@@ -1,17 +1,13 @@
-/** 桌面端：百科，什么都能查，不跟着对局走（按当前英雄、身上装备筛选是覆盖层的事）。
- *
- *  标题栏上四页：装备、纪念品、强化词条、成就。前三页上面一排选英雄（默认全部英雄）、搜索。
- *  装备、纪念品：左边按组列格子，右边是点中那件的卡片：装备页和覆盖层同一张配方卡片（itemcard.js），
- *  下面再列哪些英雄刷得到；纪念品页是图标、名字、效果，下面列专属谁、哪些英雄的池子里有。
- *  强化词条：再分六类（augments.js），一个技能（一件纪念品）一张卡，四档数值排成四列。
- *  成就：木偶王通关的英雄、收集过的纪念品，自己打勾（achievements.js）。
- *  数据是 tools/export_pools.py 从本机游戏文件导出的 data/hero-pools.json、data/augments.json，跟着程序一起打包。 */
+/** 桌面端：暗黑马戏团 × 魔典百科工作台。
+ *  左侧窄导航四页：装备、纪念品、强化词条、成就。顶部居中全局搜索（Ctrl+K / /）。
+ *  选中英雄后显示带主属性氛围光晕与木偶王通关状态的英雄横幅；选人弹窗支持按俗称/简称即时过滤。 */
 import { el } from "./dom.js";
 import { loadPools, heroIcon, heroGrid, byCost } from "./pooldata.js";
 import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
 import { TABS, loadAugments, augmentModels } from "./augments.js";
 import { initAchievements, showAchievements } from "./achievements.js";
-import { matchesItem } from "./aliases.js";
+import { watchClears } from "./clears.js";
+import { matchesItem, matchesHero } from "./aliases.js";
 
 const STORE_KEY = "desk.v1";
 const PAGES = ["items", "souvenirs", "augments", "achievements"];
@@ -21,22 +17,29 @@ const ATTR_ORDER = ["str", "agi", "int", "all", ""];
 const $ = (id) => document.getElementById(id);
 
 let data = null;
-/** [英雄 id, 英雄]，按主属性、再按名字排（选英雄的弹出框、卡片里列英雄都按这个顺序） */
+/** [英雄 id, 英雄]，按主属性、再按名字排 */
 let heroes = [];
-/** 英雄 → heroGrid（和覆盖层的格子一样） */
+/** 英雄 → heroGrid */
 let grids = {};
-let all = null; // 全部英雄时的装备格子
-let souv = null; // 纪念品：专属谁、在哪些英雄的主池 / 弹性池里
-let aug = null; // 强化词条（data/augments.json），读不出来时是 Error
+let all = null;
+let souv = null;
+let aug = null;
+let clearedHeroes = new Set();
 
 const RECENT_MAX = 8;
 
-/** 记住的：在哪一页、选的哪个英雄（null 是全部英雄）、强化词条看的哪一类、最近看过的物品/纪念品 */
-const state = { page: "items", hero: null, augTab: "hero", itemFilter: "all", souvFilter: "all", recentItems: [], recentSouvs: [] };
-/** 每页各自的搜索词、点中的那件；不记 */
+const state = {
+  page: "items",
+  hero: null,
+  augTab: "hero",
+  itemFilter: "all",
+  souvFilter: "all",
+  compact: false,
+  recentItems: [],
+  recentSouvs: [],
+};
 const query = { items: "", souvenirs: "", augments: "", achievements: "" };
 const pick = { items: null, souvenirs: null };
-/** 配方卡片往下点到哪了（itemcard.js 换了物品会自己回到第一层） */
 const drill = { root: null, path: [] };
 
 const item = (id) => data.items[id] || { name: id };
@@ -60,15 +63,37 @@ export async function initDesk() {
   state.augTab = TABS.some(([k]) => k === saved.augTab) ? saved.augTab : "hero";
   state.itemFilter = ["all", "antique", "normal"].includes(saved.itemFilter) ? saved.itemFilter : "all";
   state.souvFilter = ["all", "first", "second"].includes(saved.souvFilter) ? saved.souvFilter : "all";
+  state.compact = saved.compact === true;
   state.recentItems = Array.isArray(saved.recentItems) ? saved.recentItems.filter((x) => typeof x === "string").slice(0, RECENT_MAX) : [];
   state.recentSouvs = Array.isArray(saved.recentSouvs) ? saved.recentSouvs.filter((x) => typeof x === "string").slice(0, RECENT_MAX) : [];
-  // 强化词条和池子一起取，哪个先到都行；取不到只影响强化词条那页
+
   const augLoad = loadAugments().then(
     (a) => (aug = a),
     (e) => (aug = e),
   );
   for (const b of $("nav").querySelectorAll("button")) b.addEventListener("click", () => setPage(b.dataset.page));
   renderNav();
+
+  // 格子密度切换
+  const densityBtn = $("density-btn");
+  const syncDensity = () => {
+    document.body.classList.toggle("compact-grid", state.compact);
+    if (densityBtn) {
+      densityBtn.setAttribute("aria-pressed", String(state.compact));
+      densityBtn.title = state.compact ? "当前：紧凑图标墙（点击切回舒适卡片）" : "当前：舒适卡片（点击切换紧凑图标墙）";
+    }
+  };
+  densityBtn?.addEventListener("click", () => {
+    state.compact = !state.compact;
+    save();
+    syncDensity();
+  });
+  syncDensity();
+
+  watchClears((r) => {
+    clearedHeroes = r.heroes;
+    if (data && state.page !== "achievements") renderBanner();
+  });
 
   try {
     data = await loadPools();
@@ -155,16 +180,14 @@ function render() {
   if (!data) return;
   const augs = state.page === "augments";
   const achv = state.page === "achievements";
+  $("toolbar").hidden = achv;
   $("browse").hidden = augs || achv;
   $("augs").hidden = !augs;
   $("aug-tabs").hidden = !augs;
   $("list-tabs").hidden = augs || achv;
   $("achv").hidden = !achv;
-  $("achv-tools").hidden = !achv;
-  // 成就不分英雄，选英雄藏起来
-  $("hero-pick").hidden = achv;
+  $("density-btn").hidden = augs || achv;
 
-  renderPicker();
   $("search").value = query[state.page];
   $("search-wrap").classList.toggle("has-value", !!query[state.page]);
   $("search-clear").hidden = !query[state.page];
@@ -173,12 +196,15 @@ function render() {
     $("search").placeholder = "搜英雄或纪念品名字、俗称或简称";
     return;
   }
+
+  renderPicker();
+  renderBanner();
   if (augs) {
     renderAugs();
     return;
   }
   $("hero-pick").classList.remove("idle");
-  $("search").placeholder = state.page === "items" ? "搜装备名字、俗称或简称" : "搜纪念品名字或简称";
+  $("search").placeholder = state.page === "items" ? "搜装备名字、俗称或简称（如 朱红、大炮、BKB）" : "搜纪念品名字或简称";
   renderListTabs();
   renderList();
   renderSide();
@@ -192,16 +218,102 @@ function renderNav() {
   }
 }
 
-// ---------------------------------------------------------------- 选英雄
+// ---------------------------------------------------------------- 英雄主题横幅
+
+function renderBanner() {
+  const box = $("hero-banner");
+  const toolbar = $("toolbar");
+  const h = state.hero && data.heroes[state.hero];
+  toolbar.className = `toolbar${h?.attr ? ` has-hero attr-${h.attr}` : ""}`;
+
+  if (h) {
+    const portrait = heroIcon(data, state.hero);
+    const g = grids[state.hero];
+    const antCount = g.groups.find((x) => x.title === "古董")?.ids.length || 0;
+    const normCount = g.groups.find((x) => x.title === "装备")?.ids.length || 0;
+    const onlyCount = g.only.size;
+    const cleared = clearedHeroes.has(state.hero);
+    const stats =
+      state.page === "souvenirs"
+        ? [`主池 ${h.souvenirs.length} 件`, `专属 ${h.exclusiveSouvenirs.length} 件`, `弹性池 ${h.flexSouvenirs.length} 件`]
+        : state.page === "augments"
+          ? [`专属技能强化`, `主池纪念品 ${h.souvenirs.length} 件`]
+          : [`古董 ${antCount} 件`, `常规装备 ${normCount} 件`, ...(onlyCount ? [`限定特惠 ${onlyCount} 件`] : [])];
+
+    box.replaceChildren(
+      el(
+        "button",
+        { type: "button", class: "hb-hero-click", title: "点击切换英雄", onclick: () => ($("hero-pop").hidden ? openPicker() : closePicker()) },
+        portrait ? el("span", { class: "hb-frame" }, el("img", { src: portrait, alt: "" })) : null,
+      ),
+      el(
+        "div",
+        { class: "hb-info" },
+        el(
+          "div",
+          { class: "hb-title-row" },
+          el("span", { class: "hb-hero-name", text: h.name }),
+          h.attr ? el("span", { class: `hb-attr-pill attr-${h.attr}`, text: ATTR_LABEL[h.attr] || "" }) : null,
+          cleared ? el("span", { class: "hb-clear-pill", text: "✓ 木偶王已通关" }) : null,
+        ),
+        el(
+          "div",
+          { class: "hb-meta" },
+          stats.flatMap((s, i) => (i ? [el("span", { class: "hb-sep", text: "·" }), el("span", { text: s })] : [el("span", { text: s })])),
+        ),
+      ),
+    );
+    return;
+  }
+
+  // 全部英雄概览横幅
+  const titleMap = {
+    items: ["全英雄装备典藏", `收录 ${all.ids.length} 件装备与古董 · 按价格排序，右侧查看合成蓝图`],
+    souvenirs: ["全英雄纪念品图鉴", `专属 ${souv.exclusive.length} 件 · 通用 ${souv.general.length} 件`],
+    augments: ["强化词条总览", "按普通、罕见、稀有、传说四档对照数值，支持选定英雄或左侧快跳"],
+  };
+  const [title, sub] = titleMap[state.page] || ["迷乱奇境", ""];
+  box.replaceChildren(
+    el("div", { class: "hb-crest", "aria-hidden": "true" }, el("img", { src: "img/app-icon.png", alt: "" })),
+    el(
+      "div",
+      { class: "hb-info" },
+      el("div", { class: "hb-title-row" }, el("span", { class: "hb-hero-name", text: title })),
+      el("div", { class: "hb-meta" }, el("span", { text: sub })),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------- 选英雄抽屉（带即时搜索）
+
+let pickerSearch = null;
 
 function buildPicker() {
   const pop = $("hero-pop");
+  pickerSearch = el("input", {
+    type: "search",
+    class: "hp-search",
+    placeholder: "快搜英雄名、俗称或简称（如 火女、LC、卡尔）…",
+    spellcheck: "false",
+    autocomplete: "off",
+    oninput: () => filterPicker(pickerSearch.value),
+  });
+
   const tile = ([id, h]) =>
     el(
       "button",
-      { type: "button", class: `hero-tile attr-${h.attr}`, "data-id": id, title: h.name, "aria-label": h.name, onclick: () => setHero(id) },
+      {
+        type: "button",
+        class: `hero-tile attr-${h.attr}`,
+        "data-id": id,
+        title: h.name,
+        "aria-label": h.name,
+        onclick: () => setHero(id),
+      },
       heroIcon(data, id) ? el("img", { src: heroIcon(data, id), alt: "" }) : el("span", { text: h.name }),
+      el("span", { class: "ht-name", text: h.name }),
     );
+
   const rows = ATTR_ORDER.map((a) => heroes.filter(([, h]) => (h.attr || "") === a))
     .filter((list) => list.length)
     .map((list) =>
@@ -212,22 +324,49 @@ function buildPicker() {
         el("div", { class: "hp-tiles" }, list.map(tile)),
       ),
     );
-  pop.replaceChildren(el("button", { type: "button", class: "hp-all", "data-id": "", text: "全部英雄", onclick: () => setHero(null) }), ...rows);
+
+  pop.replaceChildren(
+    el(
+      "div",
+      { class: "hp-top" },
+      pickerSearch,
+      el("button", { type: "button", class: "hp-all", "data-id": "", text: "全部英雄", onclick: () => setHero(null) }),
+    ),
+    ...rows,
+  );
 
   $("hero-btn").addEventListener("click", () => (pop.hidden ? openPicker() : closePicker()));
   $("hero-clear").addEventListener("click", () => setHero(null));
-  // 点别处、按 Esc 收起来
   document.addEventListener("pointerdown", (e) => {
-    if (!pop.hidden && !e.target.closest("#hero-pick")) closePicker();
+    if (!pop.hidden && !e.target.closest("#hero-pick") && !e.target.closest(".hb-hero-click")) closePicker();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closePicker();
+    if (e.key === "Escape" && !pop.hidden) closePicker();
   });
+}
+
+function filterPicker(term) {
+  const pop = $("hero-pop");
+  for (const row of pop.querySelectorAll(".hp-row")) {
+    let any = false;
+    for (const btn of row.querySelectorAll(".hero-tile")) {
+      const id = btn.dataset.id;
+      const show = matchesHero(term, id, data.heroes[id]?.name);
+      btn.hidden = !show;
+      if (show) any = true;
+    }
+    row.hidden = !any;
+  }
 }
 
 function openPicker() {
   $("hero-pop").hidden = false;
   $("hero-btn").setAttribute("aria-expanded", "true");
+  if (pickerSearch) {
+    pickerSearch.value = "";
+    filterPicker("");
+    requestAnimationFrame(() => pickerSearch.focus());
+  }
 }
 
 function closePicker() {
@@ -242,10 +381,10 @@ function renderPicker() {
   btn.className = `hero-btn${h?.attr ? ` attr-${h.attr}` : ""}`;
   btn.replaceChildren(
     portrait ? el("img", { class: "hb-portrait", src: portrait, alt: "" }) : el("span", { class: "hb-all", text: h ? "" : "全" }),
-    el("span", { class: "hb-name", text: h ? h.name : "全部英雄" }),
+    el("span", { class: "hb-name", text: h ? h.name : "切换英雄" }),
     el("span", { class: "hb-caret", text: "▾" }),
   );
-  btn.title = h ? `只看${h.name}能刷到的；点一下换英雄` : "所有英雄能刷到的都列出来；点一下选英雄";
+  btn.title = h ? `当前：${h.name}；点一下换英雄` : "当前：全部英雄；点一下按英雄筛选";
   $("hero-clear").hidden = !h;
   for (const t of $("hero-pop").querySelectorAll("[data-id]")) t.classList.toggle("active", t.dataset.id === (state.hero || ""));
 }
@@ -299,17 +438,14 @@ function renderListTabs() {
 
 // ---------------------------------------------------------------- 左边的格子
 
-/** 当前页按组列的东西：{ groups: [{ title, note, ids }], ...卡片要的 } */
 function model() {
   return state.page === "items" ? itemsModel() : souvenirsModel();
 }
 
-/** 装备页：选了英雄就是覆盖层的那份格子（古董、装备、只能从限时特惠刷到的）；全部英雄是所有英雄的合起来 */
 function itemsModel() {
   return state.hero ? grids[state.hero] : all;
 }
 
-/** 全部英雄：每个英雄的格子合起来。只能从特惠刷到的，只留哪个英雄都买不到、凑不出的 */
 function allGrid() {
   const ids = new Set();
   const offer = new Set();
@@ -328,7 +464,6 @@ function allGrid() {
   return { groups, ids: groups.filter((x) => x.title !== "限时特惠").flatMap((x) => x.ids), combo: [], offer, only };
 }
 
-/** 纪念品：专属谁（一件只专属一个英雄）、在哪些英雄的主池 / 弹性池里 */
 function souvenirIndex() {
   const owner = {};
   const main = {};
@@ -348,7 +483,6 @@ function souvenirIndex() {
   return { owner, main, flex, exclusive, general, all: new Set([...exclusive, ...general]) };
 }
 
-/** 纪念品页：选了英雄就是它的主池（专属的排前面）、弹性池；全部英雄是专属（按英雄排）、通用 */
 function souvenirsModel() {
   const h = state.hero && data.heroes[state.hero];
   if (!h) {
@@ -397,14 +531,14 @@ function renderList() {
     const ids = g.ids.filter(match);
     if (ids.length) any = true;
     if (!ids.length) return null;
+    const isAntiqueGrp = g.title === "古董";
     return el(
       "section",
       { class: "group", "data-grp": GRP_KEY[g.title] || null },
       el("h3", {}, g.title, el("span", { class: "grp-cnt", text: String(ids.length) }), g.note ? el("span", { class: "note", text: g.note }) : null),
-      el("div", { class: "dgrid" }, ids.map((id) => cell(id, term))),
+      el("div", { class: "dgrid" }, ids.map((id) => cell(id, term, { isAntiqueGrp, offer: m.offer, only: m.only }))),
     );
   });
-  // replaceChildren 会把 null 当成文字"null"，先滤掉
   const nodes = [
     ...blocks,
     any ? null : el("p", { class: "empty", text: term ? `没有名字里带"${query[state.page].trim()}"的` : "没有" }),
@@ -413,25 +547,27 @@ function renderList() {
   $("list").replaceChildren(...nodes.filter(Boolean));
 }
 
-function cell(id, term = "") {
+function cell(id, term = "", { isAntiqueGrp = false, offer = null, only = null } = {}) {
   const it = item(id);
   const owner = state.page === "souvenirs" && !state.hero ? souv.owner[id] : null;
+  const isAntique = isAntiqueGrp || (state.page === "items" && !!it.antique);
+  const isOffer = state.page === "items" && (only?.has(id) || offer?.has(id));
   return el(
     "button",
     {
       type: "button",
-      class: `dcell${id === pick[state.page] ? " sel" : ""}`,
+      class: `dcell${isAntique ? " antique" : ""}${id === pick[state.page] ? " sel" : ""}`,
       "data-id": id,
       title: it.cost ? `${it.name} · ${it.cost} 金` : it.name,
       onclick: () => choose(id),
     },
+    isOffer ? el("span", { class: "dc-offer", title: only?.has(id) ? "仅限时特惠" : "限时特惠也可能刷出", text: "惠" }) : null,
     el("span", { class: "dc-ic" }, itemImg(data, id, "ic-cell"), owner && heroIcon(data, owner) ? el("img", { class: "dc-hero", src: heroIcon(data, owner), alt: "" }) : null),
     el("span", { class: "dc-n" }, markHit(it.name, term)),
     it.cost ? el("span", { class: "dc-c", text: String(it.cost) }) : null,
   );
 }
 
-/** 点中一件：右边换成它的卡片，从第一层看起，并记进最近查看 */
 function choose(id) {
   pick[state.page] = id;
   drill.root = null;
@@ -444,13 +580,12 @@ function choose(id) {
   renderSide();
 }
 
-// ---------------------------------------------------------------- 右边的卡片
+// ---------------------------------------------------------------- 右侧典藏检查器
 
 function renderSide() {
   const side = $("side");
   const m = model();
   const id = pick[state.page];
-  // 换了英雄以后这件不在列表里了，就不显示
   if (!id || !m.groups.some((g) => g.ids.includes(id))) {
     pick[state.page] = null;
     const rk = state.page === "items" ? "recentItems" : "recentSouvs";
@@ -459,12 +594,19 @@ function renderSide() {
       el(
         "div",
         { class: "side-empty" },
-        el("img", { class: "se-ico", src: "img/app-icon.png", alt: "" }),
-        el("div", { class: "se-title", text: state.page === "items" ? "选择一件装备查看详情" : "选择一件纪念品查看详情" }),
-        state.page === "items"
-          ? "点左边格子看配方、强化槽、属性和效果，以及哪些英雄刷得到。配方里的配件还能继续往下点。"
-          : "点左边格子看纪念品效果，以及专属英雄和哪些英雄池子里有。",
-        el("div", { class: "se-tip" }, "按 ", el("kbd", { text: "Ctrl+K" }), " 或 ", el("kbd", { text: "/" }), " 快速搜索，支持俗称 / 简称（如 LC、火女、大炮、BKB、A杖）"),
+        el("div", { class: "se-crest" }, el("img", { class: "se-ico", src: "img/app-icon.png", alt: "" })),
+        el("div", { class: "se-title", text: state.page === "items" ? "选择一件装备查看典藏卡片" : "选择一件纪念品查看详情" }),
+        el(
+          "p",
+          {
+            class: "se-desc",
+            text:
+              state.page === "items"
+                ? "点击左侧格子查看合成蓝图、强化槽、属性与技能效果，以及哪些英雄刷得到。配方里的金框配件可继续下钻。"
+                : "点击左侧格子查看纪念品效果，以及专属英雄和哪些英雄的池子里能刷到。",
+          },
+        ),
+        el("div", { class: "se-tip" }, "按 ", el("kbd", { text: "Ctrl+K" }), " 或 ", el("kbd", { text: "/" }), " 全局快搜，支持俗称（火女、大炮、BKB、A杖）"),
         recent.length
           ? el(
               "div",
@@ -517,7 +659,6 @@ function renderSide() {
   fitChoices(side);
 }
 
-/** 装备：哪些英雄刷得到，分几种：池子里直接有、配方里要（中间件）、能凑出来、只能从特惠刷到 */
 function whoHasItem(id) {
   const rows = { direct: [], part: [], combo: [], only: [] };
   for (const [hid, h] of heroes) {
@@ -544,7 +685,6 @@ function whoHasSouvenir(id) {
   ]);
 }
 
-/** 一行一种：左边说明，右边英雄头像（点了换成只看这个英雄）；所有英雄都有时只写"全部英雄" */
 function who(rows) {
   const shown = rows.filter(([, list]) => list.length);
   if (!shown.length) return null;
@@ -597,7 +737,6 @@ function setAugTab(tab) {
   $("augs").scrollTop = 0;
 }
 
-/** 上面一排分类，下面画当前这类；这页不写条数 */
 function renderAugs() {
   const box = $("augs");
   if (!aug || aug instanceof Error) {
@@ -631,7 +770,6 @@ function renderAugs() {
       ),
     ),
   );
-  // 只有英雄技能、纪念品两类跟着选的英雄走
   const byHero = tab === "hero" || tab === "souvenir";
   $("hero-pick").classList.toggle("idle", !byHero);
   $("hero-pick").title = byHero ? "" : "这一类不分英雄";

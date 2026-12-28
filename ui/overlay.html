@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/overlay.css">
   <link rel="stylesheet" href="css/itemcard.css">
   <script type="module" src="js/overlay.js"></script>
@@ -12,12 +13,22 @@
   <!-- 神秘洗牌：24 个箱子头顶的奖励标记（不吃鼠标），以及顶部状态条 -->
   <div class="shuffle-marks" id="shuffle-marks" aria-hidden="true"></div>
   <div class="shuffle-bar" id="shuffle-bar" hidden></div>
-  <button type="button" class="fab" id="fab" title="迷乱奇境：点一下展开，按住拖动"><img src="img/app-icon.png" alt=""></button>
+
+  <!-- 悬浮马戏团徽章：点一下展开/收起，按住拖动；右上角标显示当前英雄清单未完成件数 -->
+  <button type="button" class="fab" id="fab" title="迷乱奇境：点一下展开，按住拖动">
+    <img src="img/app-icon.png" alt="">
+    <span class="fab-badge" id="fab-badge" hidden></span>
+  </button>
+
   <section class="panel" id="panel" hidden>
     <div class="panel-main" id="panel-main">
+      <div class="ov-accent-line" aria-hidden="true"></div>
       <header class="panel-head" id="panel-head" title="按住拖动，小图标跟着一起走">
         <div class="who" id="panel-who"></div>
-        <button type="button" class="head-act" id="shuffle-btn" title="启动神秘洗牌助手：亮牌前点一下，洗完直接标在箱头">洗牌</button>
+        <div class="head-acts">
+          <button type="button" class="head-act dim" id="ov-compact-btn" title="切换面板尺寸：标准 / 紧凑">标准</button>
+          <button type="button" class="head-act" id="shuffle-btn" title="启动神秘洗牌助手：亮牌前点一下，洗完直接标在箱头">洗牌</button>
+        </div>
       </header>
       <nav class="ov-tabs" id="ov-tabs" aria-label="装备筛选" hidden></nav>
       <div class="panel-body" id="panel-body"></div>
@@ -26,10 +37,13 @@
       <aside class="panel-side" id="panel-side" hidden></aside>
     </div>
   </section>
+
   <section class="plan-float" id="plan-float" hidden>
+    <div class="ov-accent-line" aria-hidden="true"></div>
     <header class="plan-head" id="plan-head" title="按住拖动"></header>
     <div class="plan-body" id="plan-body"></div>
   </section>
+
   <!-- 独立穿透悬浮物品详情：不进 hittest 矩形，pointer-events: none；长内容靠源元素滚轮转发滚动 -->
   <aside class="item-tip" id="item-tip" hidden aria-hidden="true"></aside>
 </body>

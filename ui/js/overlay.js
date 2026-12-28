@@ -1,24 +1,6 @@
-/** 游戏内覆盖层。窗口铺满主显示器，平时整窗鼠标穿透；只有小图标、展开的面板和清单浮窗吃鼠标（hittest.rs），
- *  窗口也不抢焦点，点完直接按技能键就行。
- *
- *  显示条件：Dota 在前台、在迷乱奇境对局里。
- *  小图标（程序图标，tools/make_icons.py 生成）按住能拖到任何位置，点一下展开 / 收起面板。
- *  面板贴着小图标开，两个是一整块：按住小图标或面板标题栏都能拖，一起走。
- *  小图标和面板的位置、展开状态、选中哪件都记在 localStorage。
- *  面板像商店，一页从上往下两组图标格子：古董、装备，各自按价格从高到低（成品在前、便宜的配件在后）；
- *  本英雄池子里的、合成它们要经过的中间件，和池子里没有但配件凑齐会自动合成的（不要卷轴，比如矮人直升机的慧夜对剑）
- *  放在一起，按游戏的 IsAntique 分进古董或装备。
- *  选中那件的配方和详情（强化槽、属性、主动 / 被动）是挂在格子旁边的一张卡片，上面配方、下面详情，朝屏幕中间那侧
- *  （面板在小图标右边就放右边，在左边就放左边），只有内容那么高，下面的空处穿透到游戏。配方只画怎么配，不看身上有什么。
- *  配方卡片上能把这件放进清单（每个英雄一份，最多 6 件）。清单是单独一个浮窗，和面板分开：自己拖到哪算哪，
- *  面板收起也在，能收起成只剩标题栏；每件拆到底，身上（含背包、储藏处）已有的打勾，还要买的写单价，按中间件分组。
- *  "有没有"只在清单里标，格子和配方都不标。
- *  选人界面（还没选定英雄）时，木偶王通关过的英雄（桌面端标的，clears.js）在游戏的头像上画一个金色 ✓，
- *  位置按游戏的选人界面布局算（heroselect.js），不吃鼠标，点头像照常选人。
- *  限时特惠也可能刷出的，详情里强化槽右边挂"限时特惠"标签；只能从特惠拿到的（公共池里本英雄买不到、凑不出的，本英雄换成的专属整件，
- *  比如斧王的原力鞋）放在最后一组"限时特惠"：刷不刷得出来看运气、只能整件买，所以点开不画配方、不能加入清单。
- *  它们拆出来的配件（原力鞋里的原力法杖、望远镜里的以太透镜）买不到，不放。
- *  随便翻、随便查是桌面端的事。 */
+/** 游戏内覆盖层（方案 A：暗黑马戏团 × 魔典 HUD）。
+ *  窗口铺满主显示器，平时整窗鼠标穿透；只有小图标、展开的面板、清单浮窗和洗牌条吃鼠标（hittest.rs），
+ *  窗口也不抢焦点，点完直接按技能键就行。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, heroGrid, heroIcon } from "./pooldata.js";
 import { el } from "./dom.js";
@@ -29,41 +11,33 @@ import { heroCardRects } from "./heroselect.js";
 reportErrors();
 
 const STORE_KEY = "overlay.v1";
-const GAP = 8; // 面板和小图标之间
-const DRAG_PX = 4; // 按下后挪动超过这么多才算拖，不然算点
-const PLAN_MAX = 6; // 清单最多放几件，和物品栏一样
+const GAP = 8;
+const DRAG_PX = 4;
+const PLAN_MAX = 6;
 
 let front = true;
 let lastAt = 0;
 let last = null;
 let data = null;
 let owned = new Map();
-let cleared = new Set(); // 木偶王通关过的英雄
+let cleared = new Set();
 let shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
-let marksShown = ""; // 上次画 ✓ 用的屏幕大小 + 英雄，没变就不重画
-let shown = ""; // 上次画面板用的英雄 + 物品，没变就不重画
-// 格子里选中的那件（配方卡片看的就是它）：{ hero, id }；null = 没选，不出卡片。
-// 不存 localStorage：程序刚开、换了英雄都是不选的，点格子才出卡片，卡片右上角 × 关掉
+let marksShown = "";
+let shown = "";
 let pick = null;
-// 合成树往下点到哪了：root 是格子里选中的那件，path 是从它往下点开过的配件
 let drill = { root: null, path: [] };
 
 const saved = load();
 const state = {
-  x: Number.isFinite(saved.x) ? saved.x : null, // null = 默认位置（左边、屏幕 24% 高）
+  x: Number.isFinite(saved.x) ? saved.x : null,
   y: Number.isFinite(saved.y) ? saved.y : null,
-  // 面板开在小图标哪一边；null = 自动（图标在左半屏往右开，右半屏往左开）。
-  // 拖面板时锁住当前这边，不然拖过屏幕中线面板会从手底下跳到另一边；拖小图标又变回自动。
-  // （以前面板能单独拖走，存在 saved.panel 里，现在不用了，下次保存就没了）
   side: saved.side === "left" || saved.side === "right" ? saved.side : null,
   open: saved.open === true,
+  compact: saved.compact === true,
   tab: saved.tab === "antique" || saved.tab === "normal" ? saved.tab : "all",
-  // （以前还存选中的物品 saved.sel，现在不存了，下次保存就没了）
-  // 清单浮窗：和面板分开，自己拖到哪算哪；null = 默认（屏幕右边，和小图标默认一样高）。收起时只剩标题栏
   planX: Number.isFinite(saved.planX) ? saved.planX : null,
   planY: Number.isFinite(saved.planY) ? saved.planY : null,
   planMin: saved.planMin === true,
-  // 清单：英雄 → 放进去的物品，按放进去的顺序；同一件可以放几次
   plans: Object.fromEntries(
     Object.entries(saved.plans && typeof saved.plans === "object" ? saved.plans : {})
       .filter(([, ids]) => Array.isArray(ids))
@@ -73,6 +47,7 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const fab = $("fab");
+const fabBadge = $("fab-badge");
 const panel = $("panel");
 const panelMain = $("panel-main");
 const col = $("panel-col");
@@ -83,6 +58,7 @@ const planBody = $("plan-body");
 const shuffleMarks = $("shuffle-marks");
 const shuffleBar = $("shuffle-bar");
 const shuffleBtn = $("shuffle-btn");
+const compactBtn = $("ov-compact-btn");
 const ovTabs = $("ov-tabs");
 const itemTipEl = $("item-tip");
 
@@ -101,9 +77,23 @@ function save() {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const item = (id) => data?.items[id] || { name: id };
 const name = (id) => item(id).name;
-
-/** 物品图标；没有图标时占一个同样大小的空位 */
 const icon = (id, cls) => itemImg(data, id, cls);
+
+function syncCompact() {
+  document.body.classList.toggle("ov-compact", state.compact);
+  if (compactBtn) {
+    compactBtn.textContent = state.compact ? "紧凑" : "标准";
+    compactBtn.classList.toggle("on", state.compact);
+  }
+}
+compactBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  state.compact = !state.compact;
+  save();
+  syncCompact();
+  place();
+});
+syncCompact();
 
 // ---------------------------------------------------------------- 显示、位置、鼠标区域
 
@@ -124,9 +114,6 @@ function update() {
   const ev = inEventMatch();
   const sh = shuffleActive();
   document.body.classList.toggle("hidden", !(ev || sh));
-  // 洗牌激活时（含实战与回放）临时收起装备面板、清单浮窗与小图标：
-  // 1) 避免桌面 GDI 抓屏把面板/清单（尤其是右侧清单压住第 5 列）拍进去干扰追踪；
-  // 2) 开箱定格时也不挡住左右两列箱子，点「关闭」后自动恢复原状
   document.body.classList.toggle("shuffle-only", sh);
   if (!ev || sh) hideTip();
   renderShuffle();
@@ -153,9 +140,17 @@ function renderShuffle() {
     return;
   }
   const done = shuffle.phase === "done";
+  const totalRounds = Math.max(1, Number(shuffle.total_rounds) || 7);
+  const litRounds = done ? totalRounds : Math.max(0, Math.min(totalRounds, Number(shuffle.round) || 0));
+
   shuffleBar.replaceChildren(
     el("span", { class: `sf-dot ${shuffle.phase}` }),
     el("span", { class: "sf-msg", text: shuffle.message || (done ? "洗牌完成" : "洗牌助手运行中") }),
+    el(
+      "span",
+      { class: `sf-rounds${done ? " done" : ""}`, title: `进度 ${litRounds}/${totalRounds} 轮` },
+      Array.from({ length: totalRounds }, (_, idx) => el("i", { class: idx < litRounds ? "on" : null })),
+    ),
     el("button", {
       type: "button",
       class: "sf-btn",
@@ -188,7 +183,6 @@ function renderShuffle() {
   shuffleMarks.replaceChildren(...marks);
 }
 
-/** 选人界面上、还没选定英雄时，在通关过的英雄头像右上角画 ✓。选定那一刻 GSI 的 hero 段才有名字，游戏的头像那排也同时收起 */
 function renderMarks() {
   const picking = visible() && last?.map?.game_state === "DOTA_GAMERULES_STATE_HERO_SELECTION" && !last.hero?.name;
   const dpr = devicePixelRatio;
@@ -217,13 +211,10 @@ function renderMarks() {
   $("clears").replaceChildren(...marks);
 }
 
-/** 面板开在小图标哪一边 */
 function sideOf() {
   return state.side ?? (state.x + fab.offsetWidth / 2 < innerWidth / 2 ? "right" : "left");
 }
 
-/** 小图标放到 state.x/y，面板贴在它旁边（sideOf）。展开时小图标加面板当一整块夹在屏幕里；
- *  面板太高、往下超出屏幕时只把面板往上挪，小图标不动 */
 function place() {
   const W = innerWidth;
   const H = innerHeight;
@@ -232,7 +223,6 @@ function place() {
   state.y = clamp(state.y ?? Math.round(H * 0.24), 0, H - size);
   const open = !panel.hidden;
   const right = open && sideOf() === "right";
-  // 配方放在格子外侧（朝屏幕中间）：面板在小图标左边时配方在格子左边。只换左右顺序，面板宽度不变
   panel.classList.toggle("detail-left", open && !right);
   const room = open ? panel.offsetWidth + GAP : 0;
   const lo = open && !right ? room : 0;
@@ -248,7 +238,6 @@ function place() {
   reportRects();
 }
 
-/** 清单浮窗放到 state.planX/planY，夹在屏幕里（只夹显示的位置，存的不改：清单变高被往上挤，变矮又回原处） */
 function placePlan() {
   if (!planFloat.hidden) {
     const w = planFloat.offsetWidth;
@@ -263,7 +252,6 @@ function placePlan() {
 
 let reported = "";
 
-/** 把小图标、面板、洗牌状态条的矩形报给 Rust：只有这几块吃鼠标，其余地方穿透到游戏。藏起来时报空 */
 function reportRects() {
   const rects = [];
   if (!document.body.classList.contains("hidden")) {
@@ -286,8 +274,6 @@ function reportRects() {
 
 // ---------------------------------------------------------------- 拖动、点开
 
-/** 按住 handle 拖：挪过 DRAG_PX 才算拖，不然算点。
- *  start() 返回起点，move(x, y) 跟着鼠标走，end(moved, ok) 松手时调（ok = false 是被系统取消了） */
 function draggable(handle, { canStart = () => true, start, move, end }) {
   let d = null;
   handle.addEventListener("pointerdown", (e) => {
@@ -316,11 +302,10 @@ function draggable(handle, { canStart = () => true, start, move, end }) {
   handle.addEventListener("pointercancel", () => finish(false));
 }
 
-// 小图标：拖到哪算哪（面板跟着走），点一下展开 / 收起
 draggable(fab, {
   start: () => [state.x, state.y],
   move: (x, y) => {
-    state.side = null; // 面板开在哪边又按图标在哪半屏自动定
+    state.side = null;
     state.x = x;
     state.y = y;
     place();
@@ -337,15 +322,13 @@ draggable(fab, {
   },
 });
 
-// 面板：按住标题栏（分页按钮除外）拖，其实是挪小图标，面板贴着它一起走
 const head = $("panel-head");
 draggable(head, {
   canStart: (e) => !e.target.closest("button"),
   start: () => [state.x, state.y],
   move: (x, y) => {
-    state.side ??= sideOf(); // 锁住面板这边，拖过屏幕中线也不翻
+    state.side ??= sideOf();
     state.x = x;
-    // 面板已经顶到屏幕下沿就不再往下，免得小图标自己顺着面板边往下滑
     state.y = Math.min(y, Math.max(0, innerHeight - panel.offsetHeight));
     place();
   },
@@ -354,7 +337,6 @@ draggable(head, {
   },
 });
 
-// 清单浮窗：按住标题栏（按钮除外）拖
 draggable(planHead, {
   canStart: (e) => !e.target.closest("button"),
   start: () => [planFloat.offsetLeft, planFloat.offsetTop],
@@ -378,7 +360,6 @@ window.addEventListener("resize", () => {
 
 // ---------------------------------------------------------------- 内容
 
-/** 英雄、身上物品变了才重画；force 时（点开、换分页、选另一件）一定重画 */
 function renderPanel(force = false) {
   const hero = last?.hero?.name;
   const h = data?.heroes[hero] || null;
@@ -386,7 +367,6 @@ function renderPanel(force = false) {
   if (!force && key === shown) return;
   shown = key;
   const g = h && heroGrid(h, data);
-  // 清单浮窗和面板分开：面板收起也画。清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
   const plan = g ? (state.plans[hero] || []).filter((id) => g.ids.includes(id)) : [];
   renderPlan(hero, plan);
   if (panel.hidden) {
@@ -437,57 +417,54 @@ function renderPanel(force = false) {
   body.replaceChildren(...blocks);
   side.replaceChildren(...(card ? [card] : []));
   side.hidden = col.hidden = !card;
-  // "或"框：一行放得下就一行，放不下就一种配法一行
   fitChoices(side);
-  // 配方卡片出现、变宽会改面板宽度；面板在小图标左边时要跟着挪。ResizeObserver 也会调，
-  // 但页面不在前台渲染时它不触发，这里直接调一次
   place();
 }
 
-/** 商店式的一页：一组或几组图标格子 + 选中那件的配方（几组共用一个选中）。
- *  groups：[{ ids, title?, note? }]；没选过时不选，不出卡片；
- *  combo：池子里没有、配件凑齐自动合成的；
- *  offer：限时特惠也可能刷出的（详情里挂标签）；only：只能从特惠拿到的（"限时特惠"那组，不能加入清单）。
- *  详情里列"能合成"看的是格子里除了 only 的所有东西（含中间件），按格子顺序 */
 function shop(groups, { combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
   const ids = groups.flatMap((g) => g.ids);
   const targets = ids.filter((id) => !only.has(id));
   const sel = pick?.hero === hero && ids.includes(pick.id) ? pick.id : null;
-  // 格子不标有没有（看清单），只标选中的那件
-  const cell = (id) =>
+  const planSet = new Set(plan);
+
+  const cell = (id, isAnt) =>
     el(
       "button",
       {
         type: "button",
-        class: `cell${id === sel ? " sel" : ""}`,
+        class: `cell${isAnt ? " ant" : ""}${only.has(id) ? " only" : ""}${id === sel ? " sel" : ""}`,
         "data-tip-id": id,
         "data-tip-offer": only.has(id) ? "only" : offer.has(id) ? "also" : null,
         "data-tip-combo": combo.includes(id) ? "1" : null,
         onclick: () => {
           hideTip();
-          // 点格子都从那件最上面看起（点正在看的那格也回到最上面）
           drill = { root: id, path: [] };
           pick = { hero, id };
           renderPanel(true);
         },
       },
       icon(id, "ic-cell"),
+      planSet.has(id) ? el("span", { class: "cell-pin", title: "已在出装清单中", text: "★" }) : null,
     );
-  const blocks = groups.flatMap((g, i) => [
-    g.title
-      ? el("div", { class: i ? "section-title sub" : "section-title" }, g.title, g.note ? el("span", { class: "st-note", text: g.note }) : null)
-      : null,
-    el("div", { class: "grid" }, g.ids.map(cell)),
-  ]);
-  // 格子放面板里，配方放旁边的卡片（左右由 place() 按面板在哪边定）
+
+  const blocks = groups.flatMap((g, i) => {
+    const isAnt = g.title === "古董";
+    return [
+      g.title
+        ? el(
+            "div",
+            { class: `section-title${i ? " sub" : ""}${isAnt ? " ant" : ""}` },
+            g.title,
+            g.note ? el("span", { class: "st-note", text: g.note }) : null,
+          )
+        : null,
+      el("div", { class: "grid" }, g.ids.map((id) => cell(id, isAnt))),
+    ];
+  });
   return { blocks: blocks.filter(Boolean), card: sel ? detail(sel, { targets, combo, offer, only, hero, plan }) : null };
 }
 
-/** 选中那件的配方卡片（itemcard.js）：左上角一个按钮把正在看的这件放进清单（格子里有的才行），点一次放一件，
- *  同一件可以放几次；拿掉在清单浮窗里。右上角 × 关掉卡片（不选了），点格子再打开。
- *  点"能合成"里的一件就换成看那件，和点格子一样 */
 function detail(id, { targets = [], combo = [], offer = new Set(), only = new Set(), hero = null, plan = [] } = {}) {
-  // 加没加过都一样写"加入清单"，点一次加一件；满了变灰
   const full = plan.length >= PLAN_MAX;
   const add = (cur) =>
     hero && targets.includes(cur.id)
@@ -500,7 +477,6 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
           onclick: () => setPlan(hero, [...plan, cur.id]),
         })
       : null;
-  // 右上角关掉卡片：不选了，点格子再打开
   const close = el("button", {
     type: "button",
     class: "card-close",
@@ -520,13 +496,11 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
     combo,
     offer,
     only,
-    buttons: (cur) => [close, add(cur)],
+    buttons: (cur) => [add(cur), close],
     onUse: (u) => {
-      // 从配件里点上来的（比如 极 › 臂甲 › 护腕 点"极"）也回到那件最上面
       drill = { root: u, path: [] };
       pick = { hero, id: u };
       renderPanel(true);
-      // 矮屏格子要滚时，选中的那格可能在下面看不到
       $("panel-body").querySelector(".cell.sel")?.scrollIntoView({ block: "nearest" });
     },
   });
@@ -534,7 +508,6 @@ function detail(id, { targets = [], combo = [], offer = new Set(), only = new Se
 
 // ---------------------------------------------------------------- 清单
 
-/** 换这个英雄的清单，存起来重画 */
 function setPlan(hero, ids) {
   if (ids.length) state.plans[hero] = ids;
   else delete state.plans[hero];
@@ -542,11 +515,6 @@ function setPlan(hero, ids) {
   renderPanel(true);
 }
 
-/** 清单里每件拆开：{ id, done }（整件已经有了），或者
- *  { id, top, scroll, groups }：top 是它直接要的、不用再拆的（身上有的那件、基础物品），scroll 是它自己的卷轴；
- *  groups 是它直接要的中间件，每个一组：{ id, have: 身上用得上的, buy: 还要买的基础物品, scrolls: [[物品, 卷轴价]] }，
- *  这一组里更深的中间件（法师克星里的坚韧球）不再单独分组，拆进来，卷轴也算进来。
- *  身上的东西每件只算一次，按清单的顺序先到先得；有几种配法时按身上配件最多的那种算（一样多就是游戏文件里第一种） */
 function planRows(plan) {
   const pool = new Map(owned);
   const take = (n) => pool.set(n.id, pool.get(n.id) - 1);
@@ -588,7 +556,6 @@ function planRows(plan) {
         groups.push(g);
       }
     }
-    // 合不成的（阿哈利姆魔晶）：它自己就是要买的那件
     if (!tree.children) {
       top.push({ id, own: false });
       need += costOf(id);
@@ -597,8 +564,14 @@ function planRows(plan) {
   });
 }
 
-/** 清单浮窗：清单空了就藏起来。标题栏（按住拖）：清单 n/6、收起 / 展开、清空；收起时标题栏上排一溜小图标 */
 function renderPlan(hero, plan) {
+  const rows = plan.length ? planRows(plan) : [];
+  const pendingCount = rows.filter((r) => !r.done).length;
+  if (fabBadge) {
+    fabBadge.hidden = pendingCount === 0;
+    fabBadge.textContent = String(pendingCount);
+  }
+
   planFloat.hidden = !plan.length;
   if (!plan.length) {
     if (tipAnchor?.closest("#plan-float")) hideTip();
@@ -608,38 +581,38 @@ function renderPlan(hero, plan) {
     return;
   }
   const min = state.planMin;
-  const rows = planRows(plan);
   const totalNeed = rows.reduce((s, r) => s + (r.need || 0), 0);
+  const totalCost = rows.reduce((s, r) => s + (item(r.id).cost || 0), 0);
+  const pct = totalCost > 0 ? clamp(Math.round(((totalCost - totalNeed) / totalCost) * 100), 0, 100) : 100;
+
   planFloat.classList.toggle("min", min);
   planHead.replaceChildren(
-    el("span", { class: "plan-title", text: "清单" }),
-    el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
-    el("span", { class: `plan-need${totalNeed ? "" : " done"}`, text: totalNeed ? `还差 ${totalNeed}` : "已齐" }),
-    // 收起时标题栏上排一溜小图标，知道里面是什么
-    min ? el("span", { class: "plan-mini" }, plan.map((id) => icon(id, "ic-mini"))) : el("span", { class: "plan-sp" }),
-    el("button", {
-      type: "button",
-      class: "plan-btn",
-      title: min ? "展开清单" : "收起清单，只留标题栏",
-      text: min ? "展开" : "收起",
-      onclick: () => {
-        state.planMin = !state.planMin;
-        save();
-        renderPanel(true);
-      },
-    }),
-    el("button", { type: "button", class: "plan-btn", text: "清空", onclick: () => setPlan(hero, []) }),
+    el(
+      "div",
+      { class: "plan-head-row" },
+      el("span", { class: "plan-title", text: "出装清单" }),
+      el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
+      el("span", { class: `plan-need${totalNeed ? "" : " done"}`, text: totalNeed ? `还差 ${totalNeed}` : "已齐 ✓" }),
+      min ? el("span", { class: "plan-mini" }, plan.map((id) => icon(id, "ic-mini"))) : el("span", { class: "plan-sp" }),
+      el("button", {
+        type: "button",
+        class: "plan-btn",
+        title: min ? "展开清单" : "收起清单，只留标题栏",
+        text: min ? "展开" : "收起",
+        onclick: () => {
+          state.planMin = !state.planMin;
+          save();
+          renderPanel(true);
+        },
+      }),
+      el("button", { type: "button", class: "plan-btn", text: "清空", onclick: () => setPlan(hero, []) }),
+    ),
+    !min ? el("div", { class: "plan-prog", title: `已完成约 ${pct}%` }, el("i", { style: `width:${pct}%` })) : null,
   );
   planBody.replaceChildren(...(min ? [] : planCard(hero, plan, rows)));
   placePlan();
 }
 
-/** 清单浮窗的内容，每件一块（参照 midwaymadness.org 的合成清单，按中间件分组）：
- *    图标 名字 [它直接要的：身上有的、基础物品] [它自己的卷轴]            ×
- *      ↳ 中间件  [这一组拆到底的配件] [这一组的卷轴]
- *  每张卷轴都在它那件所在的那一行，一组里有几张时合成一块、鼠标移上去写明细。
- *  一件配件一个小块，只画图标、下面写单价（名字鼠标移上去看），已有的在前、绿框打勾写"已有"，同样的几件挨着。
- *  一行最多：名字那行 4 块（阿哈利姆神杖），中间件那行 6 块（欺诈师斗篷），一行放得下。整件已经有了就只写"已合成" */
 function planCard(hero, plan, rows) {
   const same = (ids) => [...new Set(ids)].flatMap((id) => ids.filter((x) => x === id));
   const chip = (id, own) => {
@@ -658,10 +631,10 @@ function planCard(hero, plan, rows) {
   };
   const chips = (have, buy, scrolls) =>
     el("div", { class: "chips" }, same(have).map((id) => chip(id, true)), same(buy).map((id) => chip(id, false)), scrolls.length ? scrollChip(scrolls) : null);
-  const blocks = rows.map((r, i) =>
+  return rows.map((r, i) =>
     el(
       "div",
-      { class: "pb" },
+      { class: `pb${r.done ? " is-done" : ""}` },
       el(
         "div",
         { class: "pb-head" },
@@ -697,7 +670,6 @@ function planCard(hero, plan, rows) {
           ),
     ),
   );
-  return blocks;
 }
 
 // ---------------------------------------------------------------- 独立穿透 ItemTip
@@ -749,7 +721,6 @@ function showTip(anchor) {
   const id = anchor.dataset.tipId;
   const it = id && data.items[id];
   if (!it) return;
-  // 正在看右侧配方卡片的那件格子，不再重复弹悬浮窗
   if (anchor.classList.contains("cell") && pick?.id === id && !side.hidden) return;
 
   const offer = anchor.dataset.tipOffer || null;
@@ -770,12 +741,17 @@ function showTip(anchor) {
     el(
       "div",
       { class: "it-meta" },
-      el("div", { class: "it-name", text: it.name }),
+      el(
+        "div",
+        { class: "it-name-row" },
+        el("span", { class: "it-name", text: it.name }),
+        it.antique ? el("span", { class: "ic-badge-ant", text: "古董" }) : null,
+      ),
       it.cost || extra
         ? el(
             "div",
             { class: "it-sub" },
-            it.cost ? el("span", { class: "it-cost", text: `${it.cost} 金` }) : null,
+            it.cost ? el("span", { class: "it-cost" }, el("span", { class: "coin-dot", "aria-hidden": "true" }), `${it.cost} 金`) : null,
             extra ? el("span", { text: extra }) : null,
           )
         : null,
@@ -787,13 +763,11 @@ function showTip(anchor) {
   tipBody = body;
   body.scrollTop = 0;
 
-  // 清除原生 title 防止双重气泡（保留无悬浮窗场景的原语义，仅在展开悬浮窗时去掉）
   if (anchor.hasAttribute("title")) {
     anchor.dataset.savedTitle = anchor.getAttribute("title");
     anchor.removeAttribute("title");
   }
 
-  // 定位到所属面板/浮窗外侧，不挡住相邻格子或配件；两侧优先挑空余更宽的一侧
   const box = tipContainerFor(anchor).getBoundingClientRect();
   const ar = anchor.getBoundingClientRect();
   const tw = itemTipEl.offsetWidth;
@@ -896,5 +870,4 @@ panel.hidden = !state.open;
 fab.classList.toggle("open", state.open);
 place();
 
-// 断流也要能藏起来：断了不会再有包来触发 update
 setInterval(update, 1000);
