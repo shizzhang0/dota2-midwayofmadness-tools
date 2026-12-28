@@ -11,6 +11,7 @@ import { loadPools, heroIcon, heroGrid, byCost } from "./pooldata.js";
 import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
 import { TABS, loadAugments, augmentModels } from "./augments.js";
 import { initAchievements, showAchievements } from "./achievements.js";
+import { matchesItem } from "./aliases.js";
 
 const STORE_KEY = "desk.v1";
 const PAGES = ["items", "souvenirs", "augments", "achievements"];
@@ -121,7 +122,7 @@ function render() {
   $("search").value = query[state.page];
   showAchievements(achv, query.achievements);
   if (achv) {
-    $("search").placeholder = "搜英雄或纪念品名字";
+    $("search").placeholder = "搜英雄或纪念品名字、俗称或简称";
     return;
   }
   if (augs) {
@@ -129,7 +130,7 @@ function render() {
     return;
   }
   $("hero-pick").classList.remove("idle");
-  $("search").placeholder = state.page === "items" ? "搜装备名字" : "搜纪念品名字";
+  $("search").placeholder = state.page === "items" ? "搜装备名字、俗称或简称" : "搜纪念品名字或简称";
   renderList();
   renderSide();
 }
@@ -272,8 +273,8 @@ function souvenirsModel() {
 
 function renderList() {
   const m = model();
-  const term = query[state.page].trim().toLowerCase();
-  const match = (id) => !term || name(id).toLowerCase().includes(term);
+  const term = query[state.page].trim();
+  const match = (id) => matchesItem(term, id, name(id));
   let any = false;
   const blocks = m.groups.map((g) => {
     const ids = g.ids.filter(match);
@@ -429,8 +430,9 @@ function who(rows) {
 // ---------------------------------------------------------------- 强化词条
 
 const AUG_SEARCH = {
-  hero: "搜英雄、技能或数值名",
-  souvenir: "搜纪念品或数值名",
+  hero: "搜英雄（含俗称/简称）、技能或数值名",
+  souvenir: "搜纪念品、简称或数值名",
+  item: "搜物品（含俗称/简称）或效果",
   eldritch: "搜数值名",
 };
 

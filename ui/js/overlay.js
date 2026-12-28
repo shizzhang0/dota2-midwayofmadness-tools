@@ -22,7 +22,7 @@
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { loadPools, isEventMap, ownedItems, buildTree, heroGrid, heroIcon } from "./pooldata.js";
 import { el } from "./dom.js";
-import { recipeCard, fitChoices, itemImg } from "./itemcard.js";
+import { recipeCard, fitChoices, itemImg, facts } from "./itemcard.js";
 import { watchClears } from "./clears.js";
 import { heroCardRects } from "./heroselect.js";
 
@@ -82,6 +82,7 @@ const planBody = $("plan-body");
 const shuffleMarks = $("shuffle-marks");
 const shuffleBar = $("shuffle-bar");
 const shuffleBtn = $("shuffle-btn");
+const itemTipEl = $("item-tip");
 
 function load() {
   try {
@@ -125,6 +126,7 @@ function update() {
   // 1) 避免桌面 GDI 抓屏把面板/清单（尤其是右侧清单压住第 5 列）拍进去干扰追踪；
   // 2) 开箱定格时也不挡住左右两列箱子，点「关闭」后自动恢复原状
   document.body.classList.toggle("shuffle-only", sh);
+  if (!ev || sh) hideTip();
   renderShuffle();
   reportRects();
   renderMarks();
@@ -385,7 +387,10 @@ function renderPanel(force = false) {
   // 清单浮窗和面板分开：面板收起也画。清单里只留格子里有的（数据换过版本、英雄池子变了时对不上的不画，下次改清单时去掉）
   const plan = g ? (state.plans[hero] || []).filter((id) => g.ids.includes(id)) : [];
   renderPlan(hero, plan);
-  if (panel.hidden) return;
+  if (panel.hidden) {
+    if (tipAnchor?.closest("#panel")) hideTip();
+    return;
+  }
 
   const body = $("panel-body");
   if (!h) {
@@ -426,10 +431,11 @@ function shop(groups, { combo = [], offer = new Set(), only = new Set(), hero = 
       {
         type: "button",
         class: `cell${id === sel ? " sel" : ""}`,
-        title: only.has(id)
-          ? `${name(id)}（只能从限时特惠刷到，整件买）`
-          : [name(id), combo.includes(id) ? "（不在池子里，配件凑齐自动合成）" : "", offer.has(id) ? "（限时特惠也可能刷出）" : ""].join(""),
+        "data-tip-id": id,
+        "data-tip-offer": only.has(id) ? "only" : offer.has(id) ? "also" : null,
+        "data-tip-combo": combo.includes(id) ? "1" : null,
         onclick: () => {
+          hideTip();
           // 点格子都从那件最上面看起（点正在看的那格也回到最上面）
           drill = { root: id, path: [] };
           pick = { hero, id };
@@ -554,6 +560,7 @@ function planRows(plan) {
 function renderPlan(hero, plan) {
   planFloat.hidden = !plan.length;
   if (!plan.length) {
+    if (tipAnchor?.closest("#plan-float")) hideTip();
     planHead.replaceChildren();
     planBody.replaceChildren();
     placePlan();
@@ -595,7 +602,7 @@ function planCard(hero, plan) {
     const it = item(id);
     return el(
       "span",
-      { class: `chip${own ? " own" : ""}`, title: own ? `${it.name}：身上有了` : it.cost ? `${it.name} · ${it.cost} 金` : it.name },
+      { class: `chip${own ? " own" : ""}`, "data-tip-id": id, "data-tip-own": own ? "1" : null },
       icon(id, "ic-chip"),
       el("span", { class: "cp", text: own ? "已有" : it.cost ? String(it.cost) : "" }),
     );
@@ -614,8 +621,7 @@ function planCard(hero, plan) {
       el(
         "div",
         { class: "pb-head" },
-        icon(r.id, "ic-pb"),
-        el("span", { class: "pb-name", text: name(r.id) }),
+        el("span", { class: "pb-item", "data-tip-id": r.id }, icon(r.id, "ic-pb"), el("span", { class: "pb-name", text: name(r.id) })),
         r.done
           ? el("span", { class: "pb-done", text: "已合成 ✓" })
           : chips(
@@ -631,7 +637,7 @@ function planCard(hero, plan) {
             el(
               "div",
               { class: "grp" },
-              el("span", { class: "grp-l", title: name(g.id) }, icon(g.id, "ic-grp"), el("span", { text: name(g.id) })),
+              el("span", { class: "grp-l", "data-tip-id": g.id }, icon(g.id, "ic-grp"), el("span", { text: name(g.id) })),
               chips(g.have, g.buy, g.scrolls),
             ),
           ),
@@ -639,6 +645,144 @@ function planCard(hero, plan) {
   );
   return blocks;
 }
+
+// ---------------------------------------------------------------- 独立穿透 ItemTip
+
+const TIP_DELAY_MS = 140;
+const TIP_GAP = 8;
+let tipTimer = null;
+let tipAnchor = null;
+let tipBody = null;
+
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipTimer = null;
+  if (tipAnchor?.dataset.savedTitle !== undefined) {
+    tipAnchor.setAttribute("title", tipAnchor.dataset.savedTitle);
+    delete tipAnchor.dataset.savedTitle;
+  }
+  tipAnchor = null;
+  tipBody = null;
+  if (itemTipEl) {
+    itemTipEl.hidden = true;
+    delete itemTipEl.dataset.scrollable;
+    delete itemTipEl.dataset.moreTop;
+    delete itemTipEl.dataset.moreBottom;
+  }
+}
+
+function syncTipOverflow() {
+  if (!itemTipEl || !tipBody || itemTipEl.hidden) return;
+  const max = tipBody.scrollHeight - tipBody.clientHeight;
+  const canScroll = max > 2;
+  if (canScroll) itemTipEl.dataset.scrollable = "1";
+  else delete itemTipEl.dataset.scrollable;
+  if (canScroll && tipBody.scrollTop > 2) itemTipEl.dataset.moreTop = "1";
+  else delete itemTipEl.dataset.moreTop;
+  if (canScroll && tipBody.scrollTop < max - 2) itemTipEl.dataset.moreBottom = "1";
+  else delete itemTipEl.dataset.moreBottom;
+}
+
+function tipContainerFor(anchor) {
+  if (anchor.closest("#plan-float")) return planFloat;
+  if (anchor.closest("#panel")) return panel;
+  return anchor;
+}
+
+function showTip(anchor) {
+  if (!data || !itemTipEl || document.body.classList.contains("hidden") || shuffleActive()) return;
+  if (!anchor.isConnected) return;
+  const id = anchor.dataset.tipId;
+  const it = id && data.items[id];
+  if (!it) return;
+  // 正在看右侧配方卡片的那件格子，不再重复弹悬浮窗
+  if (anchor.classList.contains("cell") && pick?.id === id && !side.hidden) return;
+
+  const offer = anchor.dataset.tipOffer || null;
+  const extra = anchor.dataset.tipOwn
+    ? "身上已有"
+    : anchor.dataset.tipCombo
+      ? "凑齐配件自动合成"
+      : offer === "only"
+        ? "只能从限时特惠刷到"
+        : null;
+  const bodyContent = facts(data, id, offer);
+  const body = el("div", { class: "it-body" }, bodyContent);
+  const scrollHint = el("div", { class: "it-scroll", text: "滚轮滚动查看" });
+  const head = el(
+    "div",
+    { class: "it-head" },
+    icon(id, "ic-tip"),
+    el(
+      "div",
+      { class: "it-meta" },
+      el("div", { class: "it-name", text: it.name }),
+      it.cost || extra
+        ? el(
+            "div",
+            { class: "it-sub" },
+            it.cost ? el("span", { class: "it-cost", text: `${it.cost} 金` }) : null,
+            extra ? el("span", { text: extra }) : null,
+          )
+        : null,
+    ),
+  );
+  itemTipEl.replaceChildren(head, body, scrollHint);
+  itemTipEl.hidden = false;
+  tipAnchor = anchor;
+  tipBody = body;
+  body.scrollTop = 0;
+
+  // 清除原生 title 防止双重气泡（保留无悬浮窗场景的原语义，仅在展开悬浮窗时去掉）
+  if (anchor.hasAttribute("title")) {
+    anchor.dataset.savedTitle = anchor.getAttribute("title");
+    anchor.removeAttribute("title");
+  }
+
+  // 定位到所属面板/浮窗外侧，不挡住相邻格子或配件；两侧优先挑空余更宽的一侧
+  const box = tipContainerFor(anchor).getBoundingClientRect();
+  const ar = anchor.getBoundingClientRect();
+  const tw = itemTipEl.offsetWidth;
+  const th = itemTipEl.offsetHeight;
+  const spaceRight = innerWidth - box.right - TIP_GAP - 8;
+  const spaceLeft = box.left - TIP_GAP - 8;
+  const preferLeft = anchor.closest("#plan-float") ? spaceLeft >= tw || spaceLeft >= spaceRight : !(spaceRight >= tw || spaceRight >= spaceLeft);
+  const left = preferLeft ? box.left - TIP_GAP - tw : box.right + TIP_GAP;
+  itemTipEl.style.left = `${clamp(left, 8, Math.max(8, innerWidth - tw - 8))}px`;
+  itemTipEl.style.top = `${clamp(Math.round((ar.top + ar.bottom) / 2 - th / 2), 8, Math.max(8, innerHeight - th - 8))}px`;
+  syncTipOverflow();
+}
+
+document.addEventListener("mouseover", (e) => {
+  const target = e.target instanceof Element ? e.target.closest("[data-tip-id]") : null;
+  if (!target) return;
+  if (target === tipAnchor) return;
+  hideTip();
+  tipTimer = setTimeout(() => {
+    tipTimer = null;
+    showTip(target);
+  }, TIP_DELAY_MS);
+});
+document.addEventListener("mouseout", (e) => {
+  const from = e.target instanceof Element ? e.target.closest("[data-tip-id]") : null;
+  if (!from) return;
+  const to = e.relatedTarget instanceof Element ? e.relatedTarget.closest("[data-tip-id]") : null;
+  if (from === to) return;
+  hideTip();
+});
+document.addEventListener("pointerdown", hideTip, true);
+document.addEventListener("scroll", (e) => {
+  if (e.target !== tipBody) hideTip();
+}, true);
+document.addEventListener("wheel", (e) => {
+  if (!tipBody || !tipAnchor || itemTipEl.hidden) return;
+  if (tipBody.scrollHeight <= tipBody.clientHeight) return;
+  const over = e.target instanceof Element ? e.target.closest("[data-tip-id]") : null;
+  if (over !== tipAnchor) return;
+  e.preventDefault();
+  tipBody.scrollTop += e.deltaY;
+  syncTipOverflow();
+}, { passive: false });
 
 // ---------------------------------------------------------------- 数据
 
