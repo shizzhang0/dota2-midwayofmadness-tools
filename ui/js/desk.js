@@ -32,7 +32,7 @@ let aug = null; // 强化词条（data/augments.json），读不出来时是 Err
 const RECENT_MAX = 8;
 
 /** 记住的：在哪一页、选的哪个英雄（null 是全部英雄）、强化词条看的哪一类、最近看过的物品/纪念品 */
-const state = { page: "items", hero: null, augTab: "hero", recentItems: [], recentSouvs: [] };
+const state = { page: "items", hero: null, augTab: "hero", itemFilter: "all", souvFilter: "all", recentItems: [], recentSouvs: [] };
 /** 每页各自的搜索词、点中的那件；不记 */
 const query = { items: "", souvenirs: "", augments: "", achievements: "" };
 const pick = { items: null, souvenirs: null };
@@ -58,6 +58,8 @@ export async function initDesk() {
   const saved = load();
   state.page = PAGES.includes(saved.page) ? saved.page : "items";
   state.augTab = TABS.some(([k]) => k === saved.augTab) ? saved.augTab : "hero";
+  state.itemFilter = ["all", "antique", "normal"].includes(saved.itemFilter) ? saved.itemFilter : "all";
+  state.souvFilter = ["all", "first", "second"].includes(saved.souvFilter) ? saved.souvFilter : "all";
   state.recentItems = Array.isArray(saved.recentItems) ? saved.recentItems.filter((x) => typeof x === "string").slice(0, RECENT_MAX) : [];
   state.recentSouvs = Array.isArray(saved.recentSouvs) ? saved.recentSouvs.filter((x) => typeof x === "string").slice(0, RECENT_MAX) : [];
   // 强化词条和池子一起取，哪个先到都行；取不到只影响强化词条那页
@@ -84,11 +86,22 @@ export async function initDesk() {
 
   buildPicker();
   initAchievements({ data, heroes, souv, attrs: ATTR_ORDER.map((a) => [a, ATTR_LABEL[a] || "其它"]) });
+  const syncSearchWrap = () => $("search-wrap").classList.toggle("has-value", !!$("search").value);
   $("search").addEventListener("input", (e) => {
     query[state.page] = e.target.value;
+    syncSearchWrap();
     if (state.page === "augments") renderAugs();
     else if (state.page === "achievements") showAchievements(true, e.target.value);
     else renderList();
+  });
+  $("search-clear").addEventListener("click", () => {
+    $("search").value = "";
+    query[state.page] = "";
+    syncSearchWrap();
+    if (state.page === "augments") renderAugs();
+    else if (state.page === "achievements") showAchievements(true, "");
+    else renderList();
+    $("search").focus();
   });
   // 全局快捷键：Ctrl+K 或 / 聚焦搜索框；Esc 清空或失焦
   document.addEventListener("keydown", (e) => {
@@ -109,6 +122,7 @@ export async function initDesk() {
       if (search.value) {
         search.value = "";
         query[state.page] = "";
+        syncSearchWrap();
         if (state.page === "augments") renderAugs();
         else if (state.page === "achievements") showAchievements(true, "");
         else renderList();
@@ -144,6 +158,7 @@ function render() {
   $("browse").hidden = augs || achv;
   $("augs").hidden = !augs;
   $("aug-tabs").hidden = !augs;
+  $("list-tabs").hidden = augs || achv;
   $("achv").hidden = !achv;
   $("achv-tools").hidden = !achv;
   // 成就不分英雄，选英雄藏起来
@@ -151,6 +166,8 @@ function render() {
 
   renderPicker();
   $("search").value = query[state.page];
+  $("search-wrap").classList.toggle("has-value", !!query[state.page]);
+  $("search-clear").hidden = !query[state.page];
   showAchievements(achv, query.achievements);
   if (achv) {
     $("search").placeholder = "搜英雄或纪念品名字、俗称或简称";
@@ -162,6 +179,7 @@ function render() {
   }
   $("hero-pick").classList.remove("idle");
   $("search").placeholder = state.page === "items" ? "搜装备名字、俗称或简称" : "搜纪念品名字或简称";
+  renderListTabs();
   renderList();
   renderSide();
 }
@@ -220,14 +238,63 @@ function closePicker() {
 function renderPicker() {
   const h = state.hero && data.heroes[state.hero];
   const portrait = h && heroIcon(data, state.hero);
-  $("hero-btn").replaceChildren(
+  const btn = $("hero-btn");
+  btn.className = `hero-btn${h?.attr ? ` attr-${h.attr}` : ""}`;
+  btn.replaceChildren(
     portrait ? el("img", { class: "hb-portrait", src: portrait, alt: "" }) : el("span", { class: "hb-all", text: h ? "" : "全" }),
     el("span", { class: "hb-name", text: h ? h.name : "全部英雄" }),
     el("span", { class: "hb-caret", text: "▾" }),
   );
-  $("hero-btn").title = h ? `只看${h.name}能刷到的；点一下换英雄` : "所有英雄能刷到的都列出来；点一下选英雄";
+  btn.title = h ? `只看${h.name}能刷到的；点一下换英雄` : "所有英雄能刷到的都列出来；点一下选英雄";
   $("hero-clear").hidden = !h;
   for (const t of $("hero-pop").querySelectorAll("[data-id]")) t.classList.toggle("active", t.dataset.id === (state.hero || ""));
+}
+
+const GRP_KEY = { 古董: "antique", 装备: "normal", 限时特惠: "offer", 专属: "exclusive", 通用: "general", 主池: "main", 弹性池: "flex" };
+
+function renderListTabs() {
+  const box = $("list-tabs");
+  const isItems = state.page === "items";
+  const cur = isItems ? state.itemFilter : state.souvFilter;
+  const opts = isItems
+    ? [
+        ["all", "全部"],
+        ["antique", "古董"],
+        ["normal", "装备"],
+      ]
+    : state.hero
+      ? [
+          ["all", "全部"],
+          ["first", "主池"],
+          ["second", "弹性池"],
+        ]
+      : [
+          ["all", "全部"],
+          ["first", "专属"],
+          ["second", "通用"],
+        ];
+  box.replaceChildren(
+    ...opts.map(([key, label]) =>
+      el(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          class: key === cur ? "active" : null,
+          "aria-selected": String(key === cur),
+          onclick: () => {
+            if (isItems) state.itemFilter = key;
+            else state.souvFilter = key;
+            save();
+            renderListTabs();
+            renderList();
+            $("list").scrollTop = 0;
+          },
+        },
+        label,
+      ),
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- 左边的格子
@@ -314,15 +381,25 @@ function markHit(text, term) {
 function renderList() {
   const m = model();
   const term = query[state.page].trim();
+  $("search-clear").hidden = !term;
   const match = (id) => matchesItem(term, id, name(id));
+  const f = state.page === "items" ? state.itemFilter : state.souvFilter;
+  const visibleGroups =
+    f === "all"
+      ? m.groups
+      : m.groups.filter((g) => {
+          if (state.page === "items") return GRP_KEY[g.title] === f;
+          if (f === "first") return g.title === "专属" || g.title === "主池";
+          return g.title === "通用" || g.title === "弹性池";
+        });
   let any = false;
-  const blocks = m.groups.map((g) => {
+  const blocks = visibleGroups.map((g) => {
     const ids = g.ids.filter(match);
     if (ids.length) any = true;
     if (!ids.length) return null;
     return el(
       "section",
-      { class: "group" },
+      { class: "group", "data-grp": GRP_KEY[g.title] || null },
       el("h3", {}, g.title, el("span", { class: "grp-cnt", text: String(ids.length) }), g.note ? el("span", { class: "note", text: g.note }) : null),
       el("div", { class: "dgrid" }, ids.map((id) => cell(id, term))),
     );
@@ -382,9 +459,11 @@ function renderSide() {
       el(
         "div",
         { class: "side-empty" },
+        el("img", { class: "se-ico", src: "img/app-icon.png", alt: "" }),
+        el("div", { class: "se-title", text: state.page === "items" ? "选择一件装备查看详情" : "选择一件纪念品查看详情" }),
         state.page === "items"
-          ? "点左边一件，看它的配方、强化槽、属性和效果，还有哪些英雄刷得到。配方里还能再拆的配件点一下往下看。"
-          : "点左边一件，看它的效果，还有专属谁、哪些英雄刷得到。",
+          ? "点左边格子看配方、强化槽、属性和效果，以及哪些英雄刷得到。配方里的配件还能继续往下点。"
+          : "点左边格子看纪念品效果，以及专属英雄和哪些英雄池子里有。",
         el("div", { class: "se-tip" }, "按 ", el("kbd", { text: "Ctrl+K" }), " 或 ", el("kbd", { text: "/" }), " 快速搜索，支持俗称 / 简称（如 LC、火女、大炮、BKB、A杖）"),
         recent.length
           ? el(

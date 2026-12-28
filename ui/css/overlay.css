@@ -10,7 +10,7 @@ html, body {
 
 /* 藏起来时整窗穿透（hittest.rs 收到空矩形），这里只管看不见 */
 .fab, .panel, .plan-float, .shuffle-bar { transition: opacity 150ms; }
-body.hidden .fab, body.hidden .panel, body.hidden .plan-float, body.hidden .shuffle-bar, body.hidden .shuffle-marks { opacity: 0; pointer-events: none; }
+body.hidden .fab, body.hidden .panel, body.hidden .plan-float, body.hidden .shuffle-bar, body.hidden .shuffle-marks, body.hidden .item-tip { opacity: 0; pointer-events: none; }
 /* 仅洗牌模式（如回放里无 GSI 对局包）：隐藏装备面板与小图标，只留洗牌条和箱头标记 */
 body.shuffle-only .fab, body.shuffle-only .panel, body.shuffle-only .plan-float, body.shuffle-only .clears { display: none !important; }
 
@@ -101,7 +101,7 @@ body.shuffle-only .fab, body.shuffle-only .panel, body.shuffle-only .plan-float,
   touch-action: none;
   transition: opacity 150ms;
 }
-.fab:not(:hover):not(.open):not(.dragging) { opacity: 0.65; }
+body:not(.hidden) .fab:not(:hover):not(.open):not(.dragging) { opacity: 0.65; }
 .fab img {
   display: block;
   width: 100%;

@@ -43,14 +43,20 @@
         <button type="button" class="hero-clear" id="hero-clear" title="回到全部英雄" aria-label="回到全部英雄" hidden>×</button>
         <div class="hero-pop" id="hero-pop" hidden></div>
       </div>
-      <input type="search" class="search" id="search" spellcheck="false" autocomplete="off">
+      <div class="search-wrap" id="search-wrap">
+        <svg class="search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <input type="search" class="search" id="search" spellcheck="false" autocomplete="off">
+        <button type="button" class="search-clear" id="search-clear" title="清空搜索" aria-label="清空搜索" hidden>×</button>
+        <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+      </div>
+      <div class="seg" id="list-tabs" role="tablist" aria-label="分类筛选" hidden></div>
       <div class="seg" id="aug-tabs" role="tablist" aria-label="强化分类" hidden></div>
       <!-- 成就页：只看还没打勾的、导出 / 导入（achievements.js） -->
       <div class="achv-tools" id="achv-tools" hidden>
         <button type="button" class="tb-btn" id="achv-todo" aria-pressed="false">只看还没打勾的</button>
         <button type="button" class="tb-btn" id="achv-export" title="存一份到“下载”文件夹">导出</button>
         <button type="button" class="tb-btn" id="achv-import" title="从导出的文件读回来，合并进现有记录（不删）">导入</button>
-        <button type="button" class="tb-btn" id="achv-shot" title="选择或直接 Ctrl+V 粘贴游戏「收集所有纪念品」截图，确认后合并">截图导入</button>
+        <button type="button" class="tb-btn primary" id="achv-shot" title="选择或直接 Ctrl+V 粘贴游戏「收集所有纪念品」截图，确认后合并">截图导入</button>
         <input type="file" id="achv-file" accept=".json,application/json" hidden>
         <input type="file" id="achv-shot-file" accept="image/*" hidden>
       </div>
