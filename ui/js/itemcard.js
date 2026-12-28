@@ -101,6 +101,7 @@ export function recipeCard(
       {
         type: open ? "button" : null,
         class: `tbox${open ? " open" : ""}`,
+        "data-tip-id": pid,
         title: tip.filter(Boolean).join("\n"),
         onclick: open ? () => go([...drill.path, pid]) : null,
       },
@@ -173,7 +174,7 @@ export function recipeCard(
             uses.map((u) =>
               el(
                 "button",
-                { type: "button", class: "use", title: `看${name(u)}的配方`, onclick: onUse ? () => onUse(u) : null },
+                { type: "button", class: "use", "data-tip-id": u, title: `看${name(u)}的配方`, onclick: onUse ? () => onUse(u) : null },
                 icon(u, "ic-sm"),
                 el("span", { text: name(u) }),
               ),

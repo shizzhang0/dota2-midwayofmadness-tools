@@ -9,6 +9,7 @@ import { heroIcon } from "./pooldata.js";
 import { itemImg } from "./itemcard.js";
 import { watchClears, toggleClear, mergeClears, exportClears } from "./clears.js";
 import { scanSouvenirScreenshot } from "./souv-scan.js";
+import { matchesHero, matchesItem } from "./aliases.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -312,8 +313,8 @@ function render() {
   if (!ctx) return;
   const { data, heroes, souv, attrs } = ctx;
   $("achv-todo").setAttribute("aria-pressed", String(todo));
-  const t = term.trim().toLowerCase();
-  const keep = (kind, id, name) => (!t || name.toLowerCase().includes(t)) && !(todo && rec[kind].has(id));
+  const t = term.trim();
+  const keep = (kind, id, name) => (kind === "heroes" ? matchesHero(t, id, name) : matchesItem(t, id, name)) && !(todo && rec[kind].has(id));
 
   const heroRows = attrs
     .map(([a, label]) => [label, heroes.filter(([id, h]) => (h.attr || "") === a && keep("heroes", id, h.name))])

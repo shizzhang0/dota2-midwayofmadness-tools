@@ -6,6 +6,7 @@
 import { el } from "./dom.js";
 import { heroIcon } from "./pooldata.js";
 import { itemImg } from "./itemcard.js";
+import { matchesHero, matchesItem } from "./aliases.js";
 
 export const TABS = [
   ["hero", "英雄技能"],
@@ -40,7 +41,7 @@ export function augmentModels(ctx) {
   const models = {
     hero: heroModel(ctx, match, augHit),
     souvenir: souvenirModel(ctx, match, augHit),
-    item: listModel(ctx.aug.items, (x) => match(x.name, x.desc) || augHit(x), (list) => itemView(ctx, list)),
+    item: listModel(ctx.aug.items, (x) => matchesItem(term, x.id, x.name) || match(x.desc) || augHit(x), (list) => itemView(ctx, list)),
     eldritch: listModel(ctx.aug.eldritch.list, augHit, (list) => eldritchView(ctx, list)),
     event: listModel(ctx.aug.events, (x) => match(x.name, x.npc, ...x.lines), (list) => eventView(list)),
     tool: listModel(ctx.aug.tools, (x) => match(x.name, x.desc), (list) => toolView(list)),
@@ -61,7 +62,7 @@ function heroModel(ctx, match, augHit) {
   let count = 0;
   const sections = [];
   for (const hid of ids) {
-    const heroHit = match(ctx.data.heroes[hid]?.name);
+    const heroHit = matchesHero(term, hid, ctx.data.heroes[hid]?.name);
     const abilities = [];
     for (const ab of ctx.aug.heroes[hid] || []) {
       const augs = heroHit || match(ab.name) ? ab.augments : ab.augments.filter(augHit);
@@ -131,7 +132,7 @@ function souvenirModel(ctx, match, augHit) {
     for (const id of g.ids) {
       const s = ctx.aug.souvenirs[id];
       if (!s) continue;
-      const augs = match(s.name) ? s.augments : s.augments.filter(augHit);
+      const augs = matchesItem(term, id, s.name) ? s.augments : s.augments.filter(augHit);
       if (!augs.length) continue;
       rows.push({ id, s, augs });
       count += augs.length;
