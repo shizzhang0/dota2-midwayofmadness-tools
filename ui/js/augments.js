@@ -352,7 +352,7 @@ function tags(a) {
   ];
 }
 
-/** 最上面一行：四档的颜色、加价（邪异没有加价，cost 为 false 不写） */
+/** 最上面一行：四档的颜色、加价（邪异没有加价，cost 为 false 不写），以及高于传说档的说明 */
 function legend(ctx, cost = true) {
   return el(
     "div",
@@ -362,5 +362,18 @@ function legend(ctx, cost = true) {
       el("span", { class: `lg t${i}` }, el("span", { class: "lg-dot", "aria-hidden": "true" }), el("b", { text: r.name }), cost && r.cost ? el("span", { class: "lg-c", text: `加价 ${r.cost}` }) : null),
     ),
     cost ? el("span", { class: "lg-note", text: "加价：商店里配件带这档强化，价格多这么多。某档是“—”就是这档没有这项。" }) : null,
+    cost
+      ? el(
+          "span",
+          { class: "lg-more" },
+          "升级可继续升至 ",
+          el("b", { class: "t4", text: "远古 Lv.5" }),
+          " → ",
+          el("b", { class: "t5", text: "神圣 Lv.6" }),
+          " → ",
+          el("b", { class: "t6", text: "不朽 Lv.7+" }),
+          "（本机文件仅含前 4 档静态数值）",
+        )
+      : null,
   );
 }
