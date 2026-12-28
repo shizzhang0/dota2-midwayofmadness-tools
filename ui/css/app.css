@@ -413,11 +413,14 @@ mark.hl { padding: 0 1px; border-radius: 2px; background: rgba(246, 196, 72, 0.2
 /* 不分英雄的几类：选英雄的按钮淡一点，还能点（换的英雄留给另外两类） */
 .hero-pick.idle .hero-btn { opacity: 0.45; }
 
-/* 四档的颜色和游戏里强化的底色一样：普通绿、罕见蓝、稀有紫、传说金 */
+/* 四档的颜色和游戏里强化的底色一样：普通绿、罕见蓝、稀有紫、传说金；升级可达到的远古橙、神圣青、不朽亮紫（取自官方样式） */
 .t0 { --tier: #62d46c; }
 .t1 { --tier: #5aa4f7; }
 .t2 { --tier: #c784f8; }
 .t3 { --tier: #f6c448; }
+.t4 { --tier: #ff8f3d; }
+.t5 { --tier: #6ff2ff; }
+.t6 { --tier: #c48bff; }
 
 .augs, .achv { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
 .augs::-webkit-scrollbar, .achv::-webkit-scrollbar { width: 8px; }
@@ -602,6 +605,8 @@ mark.hl { padding: 0 1px; border-radius: 2px; background: rgba(246, 196, 72, 0.2
 .lg-c { font-variant-numeric: tabular-nums; }
 .lg-note { flex-basis: 100%; color: #847a96; }
 @media (min-width: 1100px) { .lg-note { flex-basis: auto; margin-left: auto; } }
+.lg-more { flex-basis: 100%; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.05); color: #8d839e; font-size: 11.5px; }
+.lg-more b { color: var(--tier); font-weight: 600; }
 .aug-intro { max-width: 720px; margin: 12px 0 10px; color: #cfc6dc; font-size: 13px; line-height: 1.6; }
 
 .aug-sec { margin-top: 16px; }
