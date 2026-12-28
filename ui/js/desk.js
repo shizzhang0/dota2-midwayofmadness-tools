@@ -29,8 +29,10 @@ let all = null; // 全部英雄时的装备格子
 let souv = null; // 纪念品：专属谁、在哪些英雄的主池 / 弹性池里
 let aug = null; // 强化词条（data/augments.json），读不出来时是 Error
 
-/** 记住的：在哪一页、选的哪个英雄（null 是全部英雄）、强化词条看的哪一类 */
-const state = { page: "items", hero: null, augTab: "hero" };
+const RECENT_MAX = 8;
+
+/** 记住的：在哪一页、选的哪个英雄（null 是全部英雄）、强化词条看的哪一类、最近看过的物品/纪念品 */
+const state = { page: "items", hero: null, augTab: "hero", recentItems: [], recentSouvs: [] };
 /** 每页各自的搜索词、点中的那件；不记 */
 const query = { items: "", souvenirs: "", augments: "", achievements: "" };
 const pick = { items: null, souvenirs: null };
@@ -56,6 +58,8 @@ export async function initDesk() {
   const saved = load();
   state.page = PAGES.includes(saved.page) ? saved.page : "items";
   state.augTab = TABS.some(([k]) => k === saved.augTab) ? saved.augTab : "hero";
+  state.recentItems = Array.isArray(saved.recentItems) ? saved.recentItems.filter((x) => typeof x === "string").slice(0, RECENT_MAX) : [];
+  state.recentSouvs = Array.isArray(saved.recentSouvs) ? saved.recentSouvs.filter((x) => typeof x === "string").slice(0, RECENT_MAX) : [];
   // 强化词条和池子一起取，哪个先到都行；取不到只影响强化词条那页
   const augLoad = loadAugments().then(
     (a) => (aug = a),
@@ -85,6 +89,33 @@ export async function initDesk() {
     if (state.page === "augments") renderAugs();
     else if (state.page === "achievements") showAchievements(true, e.target.value);
     else renderList();
+  });
+  // 全局快捷键：Ctrl+K 或 / 聚焦搜索框；Esc 清空或失焦
+  document.addEventListener("keydown", (e) => {
+    const search = $("search");
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      search.focus();
+      search.select();
+      return;
+    }
+    if (e.key === "/" && document.activeElement !== search && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) {
+      e.preventDefault();
+      search.focus();
+      search.select();
+      return;
+    }
+    if (e.key === "Escape" && document.activeElement === search) {
+      if (search.value) {
+        search.value = "";
+        query[state.page] = "";
+        if (state.page === "augments") renderAugs();
+        else if (state.page === "achievements") showAchievements(true, "");
+        else renderList();
+      } else {
+        search.blur();
+      }
+    }
   });
   render();
   augLoad.then(() => state.page === "augments" && render());
@@ -271,6 +302,15 @@ function souvenirsModel() {
   };
 }
 
+function markHit(text, term) {
+  const s = text || "";
+  const t = (term || "").trim();
+  if (!t) return s;
+  const idx = s.toLowerCase().indexOf(t.toLowerCase());
+  if (idx < 0) return s;
+  return [s.slice(0, idx), el("mark", { class: "hl", text: s.slice(idx, idx + t.length) }), s.slice(idx + t.length)];
+}
+
 function renderList() {
   const m = model();
   const term = query[state.page].trim();
@@ -283,8 +323,8 @@ function renderList() {
     return el(
       "section",
       { class: "group" },
-      el("h3", {}, g.title, g.note ? el("span", { class: "note", text: g.note }) : null),
-      el("div", { class: "dgrid" }, ids.map(cell)),
+      el("h3", {}, g.title, el("span", { class: "grp-cnt", text: String(ids.length) }), g.note ? el("span", { class: "note", text: g.note }) : null),
+      el("div", { class: "dgrid" }, ids.map((id) => cell(id, term))),
     );
   });
   // replaceChildren 会把 null 当成文字"null"，先滤掉
@@ -296,7 +336,7 @@ function renderList() {
   $("list").replaceChildren(...nodes.filter(Boolean));
 }
 
-function cell(id) {
+function cell(id, term = "") {
   const it = item(id);
   const owner = state.page === "souvenirs" && !state.hero ? souv.owner[id] : null;
   return el(
@@ -309,15 +349,20 @@ function cell(id) {
       onclick: () => choose(id),
     },
     el("span", { class: "dc-ic" }, itemImg(data, id, "ic-cell"), owner && heroIcon(data, owner) ? el("img", { class: "dc-hero", src: heroIcon(data, owner), alt: "" }) : null),
-    el("span", { class: "dc-n", text: it.name }),
+    el("span", { class: "dc-n" }, markHit(it.name, term)),
     it.cost ? el("span", { class: "dc-c", text: String(it.cost) }) : null,
   );
 }
 
-/** 点中一件：右边换成它的卡片，从第一层看起 */
+/** 点中一件：右边换成它的卡片，从第一层看起，并记进最近查看 */
 function choose(id) {
   pick[state.page] = id;
   drill.root = null;
+  const rk = state.page === "items" ? "recentItems" : "recentSouvs";
+  if (data?.items[id]) {
+    state[rk] = [id, ...state[rk].filter((x) => x !== id)].slice(0, RECENT_MAX);
+    save();
+  }
   for (const c of $("list").querySelectorAll(".dcell")) c.classList.toggle("sel", c.dataset.id === id);
   renderSide();
 }
@@ -331,6 +376,8 @@ function renderSide() {
   // 换了英雄以后这件不在列表里了，就不显示
   if (!id || !m.groups.some((g) => g.ids.includes(id))) {
     pick[state.page] = null;
+    const rk = state.page === "items" ? "recentItems" : "recentSouvs";
+    const recent = state[rk].filter((rid) => m.groups.some((g) => g.ids.includes(rid)));
     side.replaceChildren(
       el(
         "div",
@@ -338,6 +385,33 @@ function renderSide() {
         state.page === "items"
           ? "点左边一件，看它的配方、强化槽、属性和效果，还有哪些英雄刷得到。配方里还能再拆的配件点一下往下看。"
           : "点左边一件，看它的效果，还有专属谁、哪些英雄刷得到。",
+        el("div", { class: "se-tip" }, "按 ", el("kbd", { text: "Ctrl+K" }), " 或 ", el("kbd", { text: "/" }), " 快速搜索，支持俗称 / 简称（如 LC、火女、大炮、BKB、A杖）"),
+        recent.length
+          ? el(
+              "div",
+              { class: "se-recent" },
+              el("div", { class: "se-recent-title", text: "最近查看" }),
+              el(
+                "div",
+                { class: "se-recent-list" },
+                recent.map((rid) =>
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      class: "se-rec-btn",
+                      onclick: () => {
+                        choose(rid);
+                        $("list").querySelector(".dcell.sel")?.scrollIntoView({ block: "nearest" });
+                      },
+                    },
+                    itemImg(data, rid, "se-rec-img"),
+                    el("span", { text: name(rid) }),
+                  ),
+                ),
+              ),
+            )
+          : null,
       ),
     );
     return;

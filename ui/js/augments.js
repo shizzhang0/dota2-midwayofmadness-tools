@@ -83,8 +83,8 @@ function heroView(ctx, sections) {
       abilities.map(({ ab, augs }) =>
         card(
           ctx,
-          [ab.icon ? el("img", { class: "ac-ic", src: `img/${ab.icon}`, alt: "" }) : null, el("span", { class: "ac-n", text: ab.name })],
-          augs.map((a) => augRows(a)),
+          [ab.icon ? el("img", { class: "ac-ic", src: `img/${ab.icon}`, alt: "" }) : null, el("span", { class: "ac-n" }, markHit(ab.name, ctx.term))],
+          augs.map((a) => augRows(a, true, ctx.term)),
         ),
       ),
     );
@@ -160,9 +160,9 @@ function souvenirView(ctx, groups) {
               [
                 el("span", { class: "ac-ic-wrap" }, itemImg(ctx.data, id, "ac-ic"),
                   owner && heroIcon(ctx.data, owner) ? el("img", { class: "ac-hero", src: heroIcon(ctx.data, owner), alt: "", title: `${ctx.data.heroes[owner].name}专属` }) : null),
-                el("span", { class: "ac-n", text: s.name }),
+                el("span", { class: "ac-n" }, markHit(s.name, ctx.term)),
               ],
-              augs.map((a) => augRows(a)),
+              augs.map((a) => augRows(a, true, ctx.term)),
             );
           }),
         ),
@@ -183,9 +183,9 @@ function itemView(ctx, list) {
       list.map((x) =>
         card(
           ctx,
-          [x.icon ? el("img", { class: "ac-ic", src: `img/${x.icon}`, alt: "" }) : null, el("span", { class: "ac-n", text: x.name }), tags(x)],
+          [x.icon ? el("img", { class: "ac-ic", src: `img/${x.icon}`, alt: "" }) : null, el("span", { class: "ac-n" }, markHit(x.name, ctx.term)), tags(x)],
           [
-            augRows(x, false),
+            augRows(x, false, ctx.term),
             x.desc ? el("p", { class: "ac-desc", text: x.desc }) : null,
             x.cost ? el("p", { class: "ac-note", text: `这条单独定了加价：${x.cost.join(" / ")}` }) : null,
           ],
@@ -309,6 +309,15 @@ function toolView(list) {
 
 // ---------------------------------------------------------------- 共用
 
+function markHit(text, term) {
+  const s = text || "";
+  const t = (term || "").trim();
+  if (!t) return s;
+  const idx = s.toLowerCase().indexOf(t.toLowerCase());
+  if (idx < 0) return s;
+  return [s.slice(0, idx), el("mark", { class: "hl", text: s.slice(idx, idx + t.length) }), s.slice(idx + t.length)];
+}
+
 /** 一张卡：标题行右边是四档的名字，下面一条条强化 */
 function card(ctx, title, body) {
   return el(
@@ -320,7 +329,7 @@ function card(ctx, title, body) {
 }
 
 /** 一条强化：一项数值一行，名字 + 四档；神杖 / 魔晶 / 不掉落标在第一行名字后面（withTags 为 false 时不标，物品卡标在标题上） */
-function augRows(a, withTags = true) {
+function augRows(a, withTags = true, term = "") {
   return el(
     "div",
     { class: "aug" },
@@ -328,7 +337,7 @@ function augRows(a, withTags = true) {
       el(
         "div",
         { class: "aug-line" },
-        el("span", { class: "al" }, l.label, i === 0 && withTags ? tags(a) : null),
+        el("span", { class: "al" }, markHit(l.label, term), i === 0 && withTags ? tags(a) : null),
         l.tiers.map((v, t) => el("span", { class: `tv t${t}${v === "0" ? " zero" : ""}`, text: v === "0" ? "—" : v + (l.pct ? "%" : "") })),
       ),
     ),
