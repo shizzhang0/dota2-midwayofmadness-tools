@@ -82,18 +82,47 @@ pub fn spawn(app: AppHandle) {
         .unwrap_or(0);
     std::thread::spawn(move || {
         let mut cur: Option<bool> = None;
+        let mut last_mon: Option<((i32, i32), (u32, u32))> = None;
+        let mut sync_ticks = 0u32;
         loop {
             let now = match front(overlay) {
                 Front::Dota => true,
                 Front::Other => false,
                 Front::Overlay => cur.unwrap_or(true),
             };
-            if cur != Some(now) {
+            let switched = cur != Some(now);
+            if switched {
                 cur = Some(now);
                 DOTA_FRONT.store(now, Ordering::Relaxed);
                 let _ = app.emit("dota-front", now);
                 logf!(Level::Debug, "[foreground] Dota 在前台 = {now}");
             }
+            // Dota 切回前台或运行中每 ~2s 校验一次主屏尺寸/位置，适配中途改分辨率、换缩放或切换主屏
+            if now
+                && (switched || sync_ticks % 8 == 0)
+                && let Some(w) = app.get_webview_window("overlay")
+                && let Ok(Some(mon)) = w.primary_monitor()
+            {
+                let pos = *mon.position();
+                let size = *mon.size();
+                let geom = ((pos.x, pos.y), (size.width, size.height));
+                if last_mon != Some(geom) {
+                    if last_mon.is_some() {
+                        logf!(
+                            Level::Info,
+                            "[foreground] 主屏几何变化，同步覆盖层至 {}x{} @ ({},{})",
+                            size.width,
+                            size.height,
+                            pos.x,
+                            pos.y
+                        );
+                    }
+                    let _ = w.set_position(pos);
+                    let _ = w.set_size(size);
+                    last_mon = Some(geom);
+                }
+            }
+            sync_ticks = sync_ticks.wrapping_add(1);
             std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
         }
     });

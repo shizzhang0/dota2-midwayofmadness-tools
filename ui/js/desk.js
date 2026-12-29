@@ -293,10 +293,20 @@ function buildPicker() {
   pickerSearch = el("input", {
     type: "search",
     class: "hp-search",
-    placeholder: "快搜英雄名、俗称或简称（如 火女、LC、卡尔）…",
+    placeholder: "快搜英雄名、俗称或简称（如 火女、LC、卡尔），回车选中…",
     spellcheck: "false",
     autocomplete: "off",
     oninput: () => filterPicker(pickerSearch.value),
+    onkeydown: (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (!pickerSearch.value.trim()) {
+        setHero(null);
+        return;
+      }
+      const first = pop.querySelector(".hero-tile:not([hidden])");
+      if (first) setHero(first.dataset.id);
+    },
   });
 
   const tile = ([id, h]) =>

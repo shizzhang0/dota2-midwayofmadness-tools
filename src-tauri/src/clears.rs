@@ -82,7 +82,7 @@ fn read(app: &AppHandle) -> Clears {
     }
 }
 
-/// 先写临时文件再换名，写到一半断电也不会只剩半个文件
+/// 先写临时文件再换名，写到一半断电也不会只剩半个文件；换名失败时清理残留临时文件
 fn write(path: &PathBuf, clears: &Clears) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("建不了目录 {}：{e}", dir.display()))?;
@@ -90,7 +90,11 @@ fn write(path: &PathBuf, clears: &Clears) -> Result<(), String> {
     let text = serde_json::to_string_pretty(&Doc { version: 1, clears }).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("写不了 {}：{e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("写不了 {}：{e}", path.display()))
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("写不了 {}：{e}", path.display()));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -120,7 +124,7 @@ pub fn set_clears(app: AppHandle, heroes: Option<Vec<String>>, souvenirs: Option
     Ok(saved)
 }
 
-/// 导出一份到"下载"文件夹，返回文件路径
+/// 导出一份到"下载"文件夹，同日多次导出自动附带时分秒避免静默覆盖，返回文件路径
 #[tauri::command]
 pub fn export_clears(app: AppHandle) -> Result<String, String> {
     let clears = {
@@ -130,7 +134,17 @@ pub fn export_clears(app: AppHandle) -> Result<String, String> {
     let dir = app.path().download_dir().map_err(|e| format!("找不到下载文件夹：{e}"))?;
     // SAFETY: 只读当前时间，无参数、无指针，不会失败
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    let path = dir.join(format!("迷乱奇境成就记录-{:04}{:02}{:02}.json", t.wYear, t.wMonth, t.wDay));
+    let base = format!("迷乱奇境成就记录-{:04}{:02}{:02}", t.wYear, t.wMonth, t.wDay);
+    let mut path = dir.join(format!("{base}.json"));
+    if path.exists() {
+        let stamped = format!("{base}-{:02}{:02}{:02}", t.wHour, t.wMinute, t.wSecond);
+        path = dir.join(format!("{stamped}.json"));
+        let mut n = 2u32;
+        while path.exists() {
+            path = dir.join(format!("{stamped}-{n}.json"));
+            n += 1;
+        }
+    }
     write(&path, &clears)?;
     logf!(Level::Info, "[clears] 导出到 {}", path.display());
     Ok(path.display().to_string())

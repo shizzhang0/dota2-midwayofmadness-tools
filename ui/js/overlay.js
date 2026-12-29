@@ -24,6 +24,7 @@ let owned = new Map();
 let cleared = new Set();
 let prefs = loadOverlayPrefs();
 let shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
+let shuffleShown = "";
 let marksShown = "";
 let shown = "";
 let pick = null;
@@ -139,6 +140,13 @@ const REWARD_META = {
 
 function renderShuffle() {
   const active = shuffleActive();
+  const slotsKey = active && shuffle.slots?.length
+    ? shuffle.slots.map((s) => `${s.reward}:${s.ambig ? 1 : 0}@${Math.round(s.x * 1000)},${Math.round(s.y * 1000)}`).join(";")
+    : "";
+  const key = `${active}|${prefs.shuffle}|${shuffle.phase}|${shuffle.round}|${shuffle.total_rounds}|${shuffle.message}|${slotsKey}`;
+  if (key === shuffleShown) return;
+  shuffleShown = key;
+
   shuffleBar.hidden = !active;
   if (shuffleBtn) {
     shuffleBtn.hidden = !prefs.shuffle;
