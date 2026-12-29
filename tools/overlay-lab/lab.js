@@ -109,8 +109,10 @@ function send(event) {
   if (event === "gsi") {
     if (!state.feed) return;
     lastSent = Date.now();
+    ov.contentWindow.postMessage({ type: "gsi", payload: packet() }, location.origin);
+  } else if (event === "dota-front") {
+    ov.contentWindow.postMessage({ type: "dota-front", payload: state.front }, location.origin);
   }
-  ov.contentWindow.postMessage({ type: event, payload: event === "gsi" ? packet() : state.front }, location.origin);
 }
 
 window.addEventListener("message", (e) => {
@@ -420,12 +422,22 @@ $("actual").addEventListener("change", () => {
   scrollToOverlay();
 });
 
+let bgObjectUrl = null;
+
+function revokeBgUrl() {
+  if (bgObjectUrl) {
+    URL.revokeObjectURL(bgObjectUrl);
+    bgObjectUrl = null;
+  }
+}
+
 $("bgsel").addEventListener("change", () => {
   const v = $("bgsel").value;
   if (v === "image") {
     $("bgfile").click();
     return;
   }
+  revokeBgUrl();
   state.bg = v;
   save();
   applyView();
@@ -437,9 +449,11 @@ $("bgfile").addEventListener("change", () => {
     $("bgsel").value = state.bg;
     return;
   }
+  revokeBgUrl();
+  bgObjectUrl = URL.createObjectURL(f);
   const bg = $("bg");
   bg.className = "bg image";
-  bg.style.backgroundImage = `url("${URL.createObjectURL(f)}")`;
+  bg.style.backgroundImage = `url("${bgObjectUrl}")`;
 });
 
 $("showhud").addEventListener("change", () => {
