@@ -37,20 +37,21 @@
   <img src="docs/images/overlay.jpg" alt="游戏内覆盖层：悬浮徽章、商店浮窗、合成蓝图与出装经济进度清单" width="920">
 </p>
 
-### 桌面端成就收藏殿堂 & 神秘洗牌开箱助手
+### 桌面端 · 成就收藏殿堂
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/images/achievements.jpg" alt="成就收藏殿堂：双进度仪表盘、截图识别导入与鎏金英雄墙"><br>
-      <sub><b>成就收藏殿堂</b>：双进度仪表盘、支持 <code>Ctrl+V</code> 粘贴截图识别合并</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/images/shuffle.jpg" alt="神秘洗牌助手：7 轮进度胶囊与 24 箱头顶奖励铭牌"><br>
-      <sub><b>神秘洗牌助手（杂耍表演 2）</b>：亮牌识别 + 7 轮换位追踪，终局定格标在箱头</sub>
-    </td>
-  </tr>
-</table>
+双进度仪表盘记录木偶王通关与纪念品收集，支持选择图片或直接 `Ctrl+V` 粘贴游戏截图离线识别合并：
+
+<p align="center">
+  <img src="docs/images/achievements.jpg" alt="成就收藏殿堂：双进度仪表盘、截图识别导入与鎏金英雄墙" width="920">
+</p>
+
+### 游戏内覆盖层 · 神秘洗牌助手（杂耍表演 2）
+
+自动识别亮牌奖励并追踪全部 7 轮换位，每轮实时刷新箱头铭牌，洗牌结束后定格显示（不确定箱子带 `?` 提示）：
+
+<p align="center">
+  <img src="docs/images/shuffle.jpg" alt="神秘洗牌助手：7 轮进度胶囊与 24 箱头顶奖励铭牌" width="920">
+</p>
 
 ---
 
