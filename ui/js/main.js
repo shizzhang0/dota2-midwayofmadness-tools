@@ -1,14 +1,16 @@
-/** 主窗口：自定义标题栏（titlebar.js）、左侧导航与四页百科（desk.js，不跟着对局走）。
- *  GSI 在左栏底部以状态灯展示连接状态，仅在出问题、要用户动手时在顶部展示一条提示。 */
+/** 主窗口：自定义标题栏（titlebar.js）、左侧导航与四页百科（desk.js，不跟着对局走），
+ *  以及左下角覆盖层开关浮卡（ovprefs.js）与 GSI 状态指示灯。 */
 import { invoke, listen, reportErrors, STALE_MS } from "./source.js";
 import { initTitlebar } from "./titlebar.js";
 import { initDesk } from "./desk.js";
+import { saveOverlayPrefs, watchOverlayPrefs } from "./ovprefs.js";
+
+const $ = (id) => document.getElementById(id);
 
 reportErrors();
 initTitlebar();
 initDesk();
-
-const $ = (id) => document.getElementById(id);
+initOverlayControls();
 
 let lastAt = 0;
 let status = null;
@@ -52,6 +54,64 @@ function render() {
   }
 }
 
+/** 左下角覆盖层控制浮卡：游戏内覆盖层总开关、N5 通关标识、洗牌助手 */
+function initOverlayControls() {
+  const btn = $("ov-cfg-btn");
+  const pop = $("ov-pop");
+  const pill = $("ov-state-pill");
+  const swEnabled = $("ov-sw-enabled");
+  const swClears = $("ov-sw-clears");
+  const swShuffle = $("ov-sw-shuffle");
+  if (!btn || !pop) return;
+
+  let cur = { enabled: true, clears: true, shuffle: true };
+
+  const sync = (p) => {
+    cur = p;
+    btn.dataset.enabled = String(p.enabled);
+    btn.title = p.enabled ? "游戏内覆盖层：已开启（点击调整开关）" : "游戏内覆盖层：已关闭（点击开启）";
+    pop.classList.toggle("is-off", !p.enabled);
+    pill.textContent = p.enabled ? "已开启" : "已关闭";
+    pill.classList.toggle("off", !p.enabled);
+    swEnabled.setAttribute("aria-checked", String(p.enabled));
+    swClears.setAttribute("aria-checked", String(p.clears));
+    swShuffle.setAttribute("aria-checked", String(p.shuffle));
+    swClears.disabled = !p.enabled;
+    swShuffle.disabled = !p.enabled;
+  };
+
+  watchOverlayPrefs(sync);
+
+  const toggleKey = (key) => {
+    const next = saveOverlayPrefs({ [key]: !cur[key] });
+    sync(next);
+    // 关掉覆盖层或洗牌助手时，立刻通知 Rust 侧停止可能正在运行的洗牌抓屏
+    if (!next.enabled || !next.shuffle) {
+      invoke("shuffle_stop").catch(() => {});
+    }
+  };
+
+  swEnabled.addEventListener("click", () => toggleKey("enabled"));
+  swClears.addEventListener("click", () => toggleKey("clears"));
+  swShuffle.addEventListener("click", () => toggleKey("shuffle"));
+
+  const close = () => {
+    pop.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  };
+  btn.addEventListener("click", () => {
+    const open = pop.hidden;
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!pop.hidden && !e.target.closest("#ov-ctrl")) close();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.hidden) close();
+  });
+}
+
 /** 要提示的那一行和它的颜色，不用提示时返回空串 */
 function notice(s, fresh) {
   if (!s) return ["", ""];
@@ -68,8 +128,6 @@ async function refreshStatus() {
   render();
 }
 
-// "收没收到数据"按多久没收到包算，断了是不会有事件来的，所以每秒算一次；
-// 监听线程可能比页面晚一点起来，GSI 状态隔几秒取一次
 setInterval(render, 1000);
 refreshStatus();
 setInterval(refreshStatus, 3000);

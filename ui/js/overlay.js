@@ -7,6 +7,7 @@ import { el } from "./dom.js";
 import { recipeCard, fitChoices, itemImg, facts } from "./itemcard.js";
 import { watchClears } from "./clears.js";
 import { heroCardRects } from "./heroselect.js";
+import { loadOverlayPrefs, watchOverlayPrefs } from "./ovprefs.js";
 
 reportErrors();
 
@@ -21,6 +22,7 @@ let last = null;
 let data = null;
 let owned = new Map();
 let cleared = new Set();
+let prefs = loadOverlayPrefs();
 let shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
 let marksShown = "";
 let shown = "";
@@ -98,11 +100,13 @@ syncCompact();
 // ---------------------------------------------------------------- 显示、位置、鼠标区域
 
 function inEventMatch() {
+  if (!prefs.enabled) return false;
   const inMatch = !!last?.map && Date.now() - lastAt < STALE_MS;
   return front && inMatch && isEventMap(last.map);
 }
 
 function shuffleActive() {
+  if (!prefs.enabled || !prefs.shuffle) return false;
   return front && shuffle.phase !== "idle";
 }
 
@@ -111,6 +115,11 @@ function visible() {
 }
 
 function update() {
+  prefs = loadOverlayPrefs();
+  if ((!prefs.enabled || !prefs.shuffle) && shuffle.phase !== "idle") {
+    shuffle = { phase: "idle", round: 0, total_rounds: 7, total_slots: 0, message: "", slots: [] };
+    invoke("shuffle_stop").catch(() => {});
+  }
   const ev = inEventMatch();
   const sh = shuffleActive();
   document.body.classList.toggle("hidden", !(ev || sh));
@@ -132,6 +141,7 @@ function renderShuffle() {
   const active = shuffleActive();
   shuffleBar.hidden = !active;
   if (shuffleBtn) {
+    shuffleBtn.hidden = !prefs.shuffle;
     shuffleBtn.classList.toggle("on", shuffle.phase !== "idle");
     shuffleBtn.textContent = shuffle.phase === "idle" ? "洗牌" : "洗牌中";
   }
@@ -184,7 +194,7 @@ function renderShuffle() {
 }
 
 function renderMarks() {
-  const picking = visible() && last?.map?.game_state === "DOTA_GAMERULES_STATE_HERO_SELECTION" && !last.hero?.name;
+  const picking = prefs.enabled && prefs.clears && visible() && last?.map?.game_state === "DOTA_GAMERULES_STATE_HERO_SELECTION" && !last.hero?.name;
   const dpr = devicePixelRatio;
   const key = picking && data && cleared.size ? `${innerWidth}x${innerHeight}@${dpr}|${[...cleared].sort()}` : "";
   if (key === marksShown) return;
@@ -866,6 +876,11 @@ shuffleBtn?.addEventListener("click", (e) => {
 watchClears((r) => {
   cleared = r.heroes;
   renderMarks();
+});
+
+watchOverlayPrefs((p) => {
+  prefs = p;
+  update();
 });
 
 panel.hidden = !state.open;
