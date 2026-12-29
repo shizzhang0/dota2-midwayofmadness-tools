@@ -385,7 +385,7 @@ function renderPanel(force = false) {
     return;
   }
   const portrait = heroIcon(data, hero);
-  $("panel-who").replaceChildren(portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name }));
+  $("panel-who").replaceChildren(...[portrait ? el("img", { class: "portrait", src: portrait, alt: "" }) : null, el("span", { class: "hero-name", text: h.name })].filter(Boolean));
 
   const tabItems = [
     ["all", "全部"],
@@ -587,27 +587,29 @@ function renderPlan(hero, plan) {
 
   planFloat.classList.toggle("min", min);
   planHead.replaceChildren(
-    el(
-      "div",
-      { class: "plan-head-row" },
-      el("span", { class: "plan-title", text: "出装清单" }),
-      el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
-      el("span", { class: `plan-need${totalNeed ? "" : " done"}`, text: totalNeed ? `还差 ${totalNeed}` : "已齐 ✓" }),
-      min ? el("span", { class: "plan-mini" }, plan.map((id) => icon(id, "ic-mini"))) : el("span", { class: "plan-sp" }),
-      el("button", {
-        type: "button",
-        class: "plan-btn",
-        title: min ? "展开清单" : "收起清单，只留标题栏",
-        text: min ? "展开" : "收起",
-        onclick: () => {
-          state.planMin = !state.planMin;
-          save();
-          renderPanel(true);
-        },
-      }),
-      el("button", { type: "button", class: "plan-btn", text: "清空", onclick: () => setPlan(hero, []) }),
-    ),
-    !min ? el("div", { class: "plan-prog", title: `已完成约 ${pct}%` }, el("i", { style: `width:${pct}%` })) : null,
+    ...[
+      el(
+        "div",
+        { class: "plan-head-row" },
+        el("span", { class: "plan-title", text: "出装清单" }),
+        el("span", { class: "plan-n", text: `${plan.length}/${PLAN_MAX}` }),
+        el("span", { class: `plan-need${totalNeed ? "" : " done"}`, text: totalNeed ? `还差 ${totalNeed}` : "已齐 ✓" }),
+        min ? el("span", { class: "plan-mini" }, plan.map((id) => icon(id, "ic-mini"))) : el("span", { class: "plan-sp" }),
+        el("button", {
+          type: "button",
+          class: "plan-btn",
+          title: min ? "展开清单" : "收起清单，只留标题栏",
+          text: min ? "展开" : "收起",
+          onclick: () => {
+            state.planMin = !state.planMin;
+            save();
+            renderPanel(true);
+          },
+        }),
+        el("button", { type: "button", class: "plan-btn", text: "清空", onclick: () => setPlan(hero, []) }),
+      ),
+      !min ? el("div", { class: "plan-prog", title: `已完成约 ${pct}%` }, el("i", { style: `width:${pct}%` })) : null,
+    ].filter(Boolean),
   );
   planBody.replaceChildren(...(min ? [] : planCard(hero, plan, rows)));
   placePlan();
