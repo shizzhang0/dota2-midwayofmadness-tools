@@ -10,6 +10,7 @@ html, body {
   color: var(--text, #f5effa);
   -webkit-font-smoothing: antialiased;
 }
+[hidden] { display: none !important; }
 
 /* 藏起来时整窗穿透（hittest.rs 收到空矩形），这里只管看不见 */
 .fab, .panel, .plan-float, .shuffle-bar { transition: opacity 150ms; }
