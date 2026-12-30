@@ -205,28 +205,33 @@ pub(super) fn solve_round(
     let move_thr = if full_board { 16.0 } else { 22.0 };
     let arr_thr = if full_board { 11.0 } else { 14.0 };
     let g_start = &grays[0];
+    let g_end = &grays[len - 1];
 
     let mut dep = vec![0usize; n];
     let mut arr = vec![0usize; n];
     let mut moving = Vec::new();
     let mut mov_set = HashSet::new();
-    let mut slot_stats: Vec<(usize, f32, Vec<f32>)> = Vec::with_capacity(n);
+    let mut slot_stats: Vec<(usize, f32, Vec<f32>, Vec<f32>)> = Vec::with_capacity(n);
 
     for (s, &(cx, cy)) in slots.iter().enumerate() {
         let mut mx = 0.0f32;
         let mut first_d = None;
         let mut last_a = None;
-        let mut series = Vec::with_capacity(len);
+        let mut ser_start = Vec::with_capacity(len);
+        let mut ser_end = Vec::with_capacity(len);
         for (k, gk) in grays.iter().enumerate() {
-            let d = patch_mean_diff(gk, g_start, (w, h), (cx, cy), (rx, ry));
-            series.push(d);
-            if d > mx {
-                mx = d;
-            }
-            if first_d.is_none() && d > 7.0 {
+            // 离位时刻相对轮初 `g_start` 度量，到位时刻相对轮末 `g_end` 度量：
+            // 交换后落入的新箱子朝向/受光可能与原箱不同，若用 `g_start` 判到位会导致差值持续 > arr_thr，
+            // 产生 ~0.4s 的假 arr_gap 与大量误标 `?`。
+            let ds = patch_mean_diff(gk, g_start, (w, h), (cx, cy), (rx, ry));
+            let de = patch_mean_diff(gk, g_end, (w, h), (cx, cy), (rx, ry));
+            ser_start.push(ds);
+            ser_end.push(de);
+            mx = mx.max(ds).max(de);
+            if first_d.is_none() && ds > 7.0 {
                 first_d = Some(k);
             }
-            if d > arr_thr {
+            if de > arr_thr {
                 last_a = Some(k);
             }
         }
@@ -236,20 +241,20 @@ pub(super) fn solve_round(
             dep[s] = first_d.unwrap_or(0);
             arr[s] = (last_a.unwrap_or(len - 1) + 1).min(len - 1);
         } else {
-            slot_stats.push((s, mx, series));
+            slot_stats.push((s, mx, ser_start, ser_end));
         }
     }
 
     if full_board && moving.len() < 20 {
         slot_stats.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (s, mx, series) in slot_stats {
+        for (s, mx, ser_start, ser_end) in slot_stats {
             if moving.len() >= 20 || mx <= 9.0 {
                 break;
             }
             let d_thr = (mx * 0.45).min(7.0);
             let a_thr = (mx * 0.60).min(arr_thr);
-            let first_d = series.iter().position(|&d| d > d_thr).unwrap_or(0);
-            let last_a = series.iter().rposition(|&d| d > a_thr).unwrap_or(len - 1);
+            let first_d = ser_start.iter().position(|&d| d > d_thr).unwrap_or(0);
+            let last_a = ser_end.iter().rposition(|&d| d > a_thr).unwrap_or(len - 1);
             moving.push(s);
             mov_set.insert(s);
             dep[s] = first_d;
@@ -374,7 +379,8 @@ pub(super) fn solve_round(
     }
     let n_mov = moving.len();
     for s in moving {
-        if !used.contains(&s) {
+        // 满 24 箱每轮严格只有 10 对（20 箱）移动；若已配齐 10 对，多出的 1–2 格通常是被英雄擦过的静止箱，不必误标 `?`
+        if !used.contains(&s) && (!full_board || n_pairs < 10) {
             ambig[owner[s]] = true;
         }
     }
