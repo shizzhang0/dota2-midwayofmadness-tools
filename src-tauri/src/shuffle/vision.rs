@@ -320,7 +320,7 @@ pub(super) fn complete_4x6_grid(mut rows: Vec<Vec<(f32, f32)>>) -> Vec<(f32, f32
 }
 
 /// 统计暗红箱体像素（归一化到 640×400 画面面积）：
-/// 实测亮牌期 690~1640，落箱与静止箱期 6700~13900，可稳定区分亮牌与落箱。
+/// 实测亮牌期 690~1640（红英雄阵容可达 3500~5100），落箱与静止箱期 6400~15600。
 pub(super) fn whole_board_red(f: &Frame, hud: &[u8]) -> f32 {
     let mut red = 0u32;
     for (idx, chunk) in f.bgra.chunks_exact(4).enumerate() {
@@ -334,6 +334,62 @@ pub(super) fn whole_board_red(f: &Frame, hud: &[u8]) -> f32 {
     }
     let scale640 = ((f.w * f.h) as f32 / (640.0 * 400.0)).max(1e-4);
     red as f32 / scale640
+}
+
+/// 逐格校验每个候选箱盖正下方是否存在暗红箱体：
+/// 亮牌期的木质底座与箱盖色相相近、容易被 `detect_rest_slots` 误检为 24 格，但底座下方是漆黑水面
+/// （全 6 段实测中位数 `0.000..0.006`，命中率 `<= 10%`）；真实落箱后每个箱盖正下方都有暗红箱体
+/// （全 6 段实测中位数 `0.052..0.158`，命中率 `57%..100%`）。即便是影魔/电炎绝手等全红阵容也只能
+/// 盖住 1–3 格，中位数与半数格校验可彻底免疫红英雄导致的亮牌期误锁箱。
+pub(super) fn has_chest_bodies(f: &Frame, hud: &[u8], slots: &[(f32, f32)]) -> (bool, f32, usize) {
+    if slots.len() < 8 {
+        return (false, 0.0, 0);
+    }
+    let scale_len = f.h as f32 / 1080.0;
+    let dx = (22.0 * scale_len).round().max(4.0) as isize;
+    let dy0 = (22.0 * scale_len).round().max(4.0) as isize;
+    let dy1 = (88.0 * scale_len).round().max(10.0) as isize;
+    let w = f.w as isize;
+    let h = f.h as isize;
+    let half_w = f.w as f32 * 0.5;
+
+    let mut ratios = Vec::with_capacity(slots.len());
+    let mut hits = 0usize;
+    for &(cx, cy) in slots {
+        let bx = cx + (half_w - cx) * 0.035;
+        let ix = bx.round() as isize;
+        let iy = cy.round() as isize;
+        let x0 = (ix - dx).max(0) as usize;
+        let x1 = (ix + dx).min(w) as usize;
+        let y0 = (iy + dy0).max(0).min(h) as usize;
+        let y1 = (iy + dy1).max(0).min(h) as usize;
+        if x1 <= x0 || y1 <= y0 {
+            ratios.push(0.0);
+            continue;
+        }
+        let mut red = 0u32;
+        let mut total = 0u32;
+        for y in y0..y1 {
+            let row = y * f.w;
+            for x in x0..x1 {
+                total += 1;
+                if hud[row + x] == 0 {
+                    continue;
+                }
+                let (hh, ss, vv) = f.hsv_at(x, y);
+                if (hh <= 12 || hh >= 162) && ss >= 65 && vv >= 36 {
+                    red += 1;
+                }
+            }
+        }
+        let r = if total > 0 { red as f32 / total as f32 } else { 0.0 };
+        if r >= 0.04 {
+            hits += 1;
+        }
+        ratios.push(r);
+    }
+    let med = median_f32(&mut ratios);
+    (med >= 0.025 && hits * 2 >= slots.len(), med, hits)
 }
 
 pub(super) fn assign_grid_rc(slots: &[(f32, f32)], h: usize) -> Vec<(usize, usize)> {
