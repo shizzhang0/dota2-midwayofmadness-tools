@@ -1,7 +1,7 @@
 //! HUD 屏蔽掩码、二值形态学、静止箱盖检测、4×6 透视补全与亮牌奖励分类。
 
 use super::Reward;
-use super::capture::{Frame, bgr_to_hsv};
+use super::capture::Frame;
 use crate::log::Level;
 use crate::logf;
 
@@ -184,33 +184,30 @@ fn percentile_f32(vals: &mut [f32], num: usize, den: usize) -> f32 {
     vals[idx.min(vals.len() - 1)]
 }
 
-pub(super) fn detect_rest_slots(f: &Frame, hud: &[u8]) -> Vec<(f32, f32)> {
-    let scale_area = (f.w * f.h) as f32 / (1920.0 * 1080.0);
-    let scale_len = f.h as f32 / 1080.0;
-    let mut raw_mask = vec![0u8; f.w * f.h];
-    for y in 0..f.h {
-        for x in 0..f.w {
-            let idx = y * f.w + x;
-            if hud[idx] == 0 {
-                continue;
-            }
-            let (h, s, v) = f.hsv_at(x, y);
-            // 放宽 V >= 48 以便抓到被半透明「开始」横幅压暗的顶排箱盖
-            if (13..=34).contains(&h) && (28..=185).contains(&s) && (48..=235).contains(&v) {
-                raw_mask[idx] = 1;
-            }
+pub(super) fn detect_rest_slots(hsv: &[(u8, u8, u8)], w: usize, h: usize, hud: &[u8]) -> Vec<(f32, f32)> {
+    // Dota 2 为 Hor+ 视场（垂直 FOV 固定），箱盖在屏幕上的线性/面积尺度均按高度 `h` 缩放，兼容 16:9 / 16:10 / 21:9
+    let scale_len = h as f32 / 1080.0;
+    let scale_area = scale_len * scale_len;
+    let mut raw_mask = vec![0u8; w * h];
+    for (idx, &(hh, s, v)) in hsv.iter().enumerate() {
+        if hud[idx] == 0 {
+            continue;
+        }
+        // 放宽 V >= 48 以便抓到被半透明「开始」横幅压暗的顶排箱盖
+        if (13..=34).contains(&hh) && (28..=185).contains(&s) && (48..=235).contains(&v) {
+            raw_mask[idx] = 1;
         }
     }
-    let m1 = morph_close(&raw_mask, f.w, f.h, 1);
-    let m2 = morph_open(&m1, f.w, f.h, 1);
-    let mut blobs = connected_components(&m2, f.w, f.h);
+    let m1 = morph_close(&raw_mask, w, h, 1);
+    let m2 = morph_open(&m1, w, h, 1);
+    let mut blobs = connected_components(&m2, w, h);
     let min_a = 1000.0 * scale_area;
     let max_a = 24000.0 * scale_area;
-    let max_bw = 200.0 * (f.w as f32 / 1920.0);
+    let max_bw = 200.0 * scale_len;
     let max_bh = 170.0 * scale_len;
-    let right_cut = (f.w as f32 * 0.87) as usize;
+    let right_cut = (w as f32 * 0.87) as usize;
     // 底排箱盖中心恒在 ~54.5% 高度，屏蔽 >63% 的底栏/施法条/装饰金块，防止冒出第 5 假行挤掉顶排缺口补全
-    let bot_lid_cut = f.h as f32 * 0.63;
+    let bot_lid_cut = h as f32 * 0.63;
     blobs.retain(|b| {
         (b.area as f32) >= min_a
             && (b.area as f32) <= max_a
@@ -319,21 +316,20 @@ pub(super) fn complete_4x6_grid(mut rows: Vec<Vec<(f32, f32)>>) -> Vec<(f32, f32
     rows.into_iter().flatten().collect()
 }
 
-/// 统计暗红箱体像素（归一化到 640×400 画面面积）：
+/// 统计暗红箱体像素（按 Hor+ 垂直高度平方归一化到 `h = 400` 基准，兼容 16:10 / 16:9 / 21:9）：
 /// 实测亮牌期 690~1640（红英雄阵容可达 3500~5100），落箱与静止箱期 6400~15600。
-pub(super) fn whole_board_red(f: &Frame, hud: &[u8]) -> f32 {
+pub(super) fn whole_board_red(hsv: &[(u8, u8, u8)], h: usize, hud: &[u8]) -> f32 {
     let mut red = 0u32;
-    for (idx, chunk) in f.bgra.chunks_exact(4).enumerate() {
+    for (idx, &(hh, s, v)) in hsv.iter().enumerate() {
         if hud[idx] == 0 {
             continue;
         }
-        let (h, s, v) = bgr_to_hsv(chunk[0], chunk[1], chunk[2]);
-        if (h <= 12 || h >= 162) && s >= 65 && v >= 36 {
+        if (hh <= 12 || hh >= 162) && s >= 65 && v >= 36 {
             red += 1;
         }
     }
-    let scale640 = ((f.w * f.h) as f32 / (640.0 * 400.0)).max(1e-4);
-    red as f32 / scale640
+    let scale_h = (h as f32 / 400.0).max(1e-2);
+    red as f32 / (scale_h * scale_h)
 }
 
 /// 逐格校验每个候选箱盖正下方是否存在暗红箱体：
@@ -341,17 +337,17 @@ pub(super) fn whole_board_red(f: &Frame, hud: &[u8]) -> f32 {
 /// （全 6 段实测中位数 `0.000..0.006`，命中率 `<= 10%`）；真实落箱后每个箱盖正下方都有暗红箱体
 /// （全 6 段实测中位数 `0.052..0.158`，命中率 `57%..100%`）。即便是影魔/电炎绝手等全红阵容也只能
 /// 盖住 1–3 格，中位数与半数格校验可彻底免疫红英雄导致的亮牌期误锁箱。
-pub(super) fn has_chest_bodies(f: &Frame, hud: &[u8], slots: &[(f32, f32)]) -> (bool, f32, usize) {
+pub(super) fn has_chest_bodies(hsv: &[(u8, u8, u8)], w: usize, h: usize, hud: &[u8], slots: &[(f32, f32)]) -> (bool, f32, usize) {
     if slots.len() < 8 {
         return (false, 0.0, 0);
     }
-    let scale_len = f.h as f32 / 1080.0;
+    let scale_len = h as f32 / 1080.0;
     let dx = (22.0 * scale_len).round().max(4.0) as isize;
     let dy0 = (22.0 * scale_len).round().max(4.0) as isize;
     let dy1 = (88.0 * scale_len).round().max(10.0) as isize;
-    let w = f.w as isize;
-    let h = f.h as isize;
-    let half_w = f.w as f32 * 0.5;
+    let wi = w as isize;
+    let hi = h as isize;
+    let half_w = w as f32 * 0.5;
 
     let mut ratios = Vec::with_capacity(slots.len());
     let mut hits = 0usize;
@@ -360,9 +356,9 @@ pub(super) fn has_chest_bodies(f: &Frame, hud: &[u8], slots: &[(f32, f32)]) -> (
         let ix = bx.round() as isize;
         let iy = cy.round() as isize;
         let x0 = (ix - dx).max(0) as usize;
-        let x1 = (ix + dx).min(w) as usize;
-        let y0 = (iy + dy0).max(0).min(h) as usize;
-        let y1 = (iy + dy1).max(0).min(h) as usize;
+        let x1 = (ix + dx).min(wi) as usize;
+        let y0 = (iy + dy0).max(0).min(hi) as usize;
+        let y1 = (iy + dy1).max(0).min(hi) as usize;
         if x1 <= x0 || y1 <= y0 {
             ratios.push(0.0);
             continue;
@@ -370,13 +366,13 @@ pub(super) fn has_chest_bodies(f: &Frame, hud: &[u8], slots: &[(f32, f32)]) -> (
         let mut red = 0u32;
         let mut total = 0u32;
         for y in y0..y1 {
-            let row = y * f.w;
+            let row = y * w;
             for x in x0..x1 {
                 total += 1;
                 if hud[row + x] == 0 {
                     continue;
                 }
-                let (hh, ss, vv) = f.hsv_at(x, y);
+                let (hh, ss, vv) = hsv[row + x];
                 if (hh <= 12 || hh >= 162) && ss >= 65 && vv >= 36 {
                     red += 1;
                 }
@@ -427,35 +423,32 @@ pub(super) fn assign_grid_rc(slots: &[(f32, f32)], h: usize) -> Vec<(usize, usiz
 }
 
 /// 粗判当前画面是不是「亮牌阶段」（规则底座 + 奖励亮斑 >= 12 个）
-pub(super) fn looks_like_reveal(f: &Frame, hud: &[u8]) -> bool {
-    let scale_area = (f.w * f.h) as f32 / (1920.0 * 1080.0);
-    let mut mask = vec![0u8; f.w * f.h];
-    for y in 0..f.h {
-        for x in 0..f.w {
-            let idx = y * f.w + x;
-            if hud[idx] == 0 {
-                continue;
-            }
-            let (_, s, v) = f.hsv_at(x, y);
-            if v > 125 || (s > 120 && v > 80) {
-                mask[idx] = 1;
-            }
+pub(super) fn looks_like_reveal(hsv: &[(u8, u8, u8)], w: usize, h: usize, hud: &[u8]) -> bool {
+    let scale_len = h as f32 / 1080.0;
+    let scale_area = scale_len * scale_len;
+    let mut mask = vec![0u8; w * h];
+    for (idx, &(_, s, v)) in hsv.iter().enumerate() {
+        if hud[idx] == 0 {
+            continue;
+        }
+        if v > 125 || (s > 120 && v > 80) {
+            mask[idx] = 1;
         }
     }
-    let m = morph_open(&morph_close(&mask, f.w, f.h, 2), f.w, f.h, 2);
-    let blobs = connected_components(&m, f.w, f.h);
+    let m = morph_open(&morph_close(&mask, w, h, 2), w, h, 2);
+    let blobs = connected_components(&m, w, h);
     let min_a = 1200.0 * scale_area;
     let max_a = 28000.0 * scale_area;
     let count = blobs
         .iter()
-        .filter(|b| (b.area as f32) >= min_a && (b.area as f32) <= max_a && b.bw < f.w / 6 && b.bh < f.h / 4)
+        .filter(|b| (b.area as f32) >= min_a && (b.area as f32) <= max_a && b.bw < w / 6 && b.bh < h / 4)
         .count();
     count >= 12
 }
 
-pub(super) fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usize, usize)], col_pitch: f32) -> Vec<Reward> {
+pub(super) fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usize, usize)], col_pitch: f32) -> (Vec<Reward>, usize) {
     if frames.is_empty() || slots.is_empty() {
-        return vec![Reward::Gold150; slots.len()];
+        return (vec![Reward::Gold150; slots.len()], 0);
     }
     let w = frames[0].w as f32;
     let h = frames[0].h as f32;
@@ -559,16 +552,21 @@ pub(super) fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usi
     }
 
     if slots.len() == 24 {
-        return assign_rewards_conserved(&feats);
+        return (assign_rewards_conserved(&feats), peak_hits);
     }
-    direct
+    (direct, peak_hits)
 }
 
 /// 满 24 箱时按游戏固定 1 红心 + 4 属性书分配，其余 19 箱按金色面积比直接切分 500 与 150。
+/// 红心与属性书均优先排除 `gf > 0.055` 的大金币格，防止红/蓝英雄站在 500 金币格上抢占红心或属性书位。
 pub(super) fn assign_rewards_conserved(feats: &[(f32, f32, f32)]) -> Vec<Reward> {
     let n = feats.len();
     let mut out = vec![None; n];
-    if let Some(hi) = (0..n).max_by(|&a, &b| feats[a].0.total_cmp(&feats[b].0)) {
+    let heart_idx = (0..n)
+        .filter(|&i| feats[i].1 <= 0.055)
+        .max_by(|&a, &b| feats[a].0.total_cmp(&feats[b].0))
+        .or_else(|| (0..n).max_by(|&a, &b| feats[a].0.total_cmp(&feats[b].0)));
+    if let Some(hi) = heart_idx {
         out[hi] = Some(Reward::Heart);
     }
     let mut rem_non_gold: Vec<usize> = (0..n)

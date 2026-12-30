@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use self::capture::{CaptureExcludeGuard, Frame, capture_dota_frame, set_overlay_capture_excluded};
+use self::capture::{CaptureExcludeGuard, Frame, ScreenCapturer, set_overlay_capture_excluded};
 use self::matching::{BoardCtx, median_col_pitch, patch_mean_diff, solve_round};
 use self::vision::{assign_grid_rc, classify_reveal, detect_rest_slots, has_chest_bodies, looks_like_reveal, make_hud_mask, whole_board_red};
 use crate::log::Level;
@@ -28,6 +28,10 @@ const TRACK_INTERVAL: Duration = Duration::from_millis(33);
 const WATCH_INTERVAL: Duration = Duration::from_millis(100);
 /// 等待亮牌超时：防止在非洗牌关卡误点「洗牌」后无限期后台抓屏且隐藏装备面板
 const WAIT_REVEAL_TIMEOUT: Duration = Duration::from_secs(180);
+/// 亮牌阶段连续未落箱超时：防止非洗牌亮斑场景误进 Revealing 后永久挂起
+const REVEAL_TIMEOUT_MS: u64 = 45_000;
+/// 锁箱后始终未检测到第 1 轮洗牌的超时：防止在洗牌结束/掉线后卡死在 30fps Tracking
+const TRACK_NO_ROUND_TIMEOUT_MS: u64 = 15_000;
 /// 最多保存多少帧亮牌帧（覆盖提前进入/镜头推移到落箱前的完整亮牌窗口，锁箱后立刻释放）
 const MAX_REVEAL_FRAMES: usize = 32;
 /// 单轮缓冲上限（防异常卡死无限吃内存）
@@ -182,9 +186,11 @@ struct ShuffleEngine {
     drop_no_body_ticks: usize,
     best_drop_slots: Vec<(f32, f32)>,
     prev_gray: Option<Vec<f32>>,
+    prev_ts_ms: Option<u64>,
     quiet_ticks: usize,
 
     // Tracking state
+    tracking_started_ms: u64,
     slots: Vec<(f32, f32)>,
     rc: Vec<(usize, usize)>,
     nbrs: Vec<(usize, usize)>,
@@ -199,8 +205,7 @@ struct ShuffleEngine {
     total_quiet_since_ms: Option<u64>,
     round_fgs: Vec<Vec<u8>>,
     round_grays: Vec<Vec<f32>>,
-    round_start_ms: u64,
-    round_last_ms: u64,
+    round_ts_ms: Vec<u64>,
 }
 
 impl ShuffleEngine {
@@ -222,7 +227,9 @@ impl ShuffleEngine {
             drop_no_body_ticks: 0,
             best_drop_slots: Vec::new(),
             prev_gray: None,
+            prev_ts_ms: None,
             quiet_ticks: 0,
+            tracking_started_ms: 0,
             slots: Vec::new(),
             rc: Vec::new(),
             nbrs: Vec::new(),
@@ -237,8 +244,7 @@ impl ShuffleEngine {
             total_quiet_since_ms: None,
             round_fgs: Vec::new(),
             round_grays: Vec::new(),
-            round_start_ms: 0,
-            round_last_ms: 0,
+            round_ts_ms: Vec::new(),
         }
     }
 
@@ -250,12 +256,19 @@ impl ShuffleEngine {
         }
     }
 
+    /// 前台切离 Dota 2（如 Alt+Tab）导致抓帧缺失时清空上一帧缓存，避免切回首帧产生虚假帧差尖峰
+    fn on_capture_missed(&mut self) {
+        self.prev_gray = None;
+        self.prev_ts_ms = None;
+    }
+
     fn step(&mut self, frame: Frame, now_ms: u64) -> Option<ShuffleState> {
         if frame.w != self.fw || frame.h != self.fh {
             self.fw = frame.w;
             self.fh = frame.h;
             self.hud = make_hud_mask(self.fw, self.fh);
             self.prev_gray = None;
+            self.prev_ts_ms = None;
         }
 
         let gray = frame.to_gray();
@@ -281,10 +294,11 @@ impl ShuffleEngine {
 
         match self.phase {
             Phase::WaitingReveal => {
-                let red = whole_board_red(&frame, &self.hud);
-                if mean_diff < 9.5 && red < 6500.0 && looks_like_reveal(&frame, &self.hud) {
-                    let det = detect_rest_slots(&frame, &self.hud);
-                    let (is_chests, _, _) = has_chest_bodies(&frame, &self.hud, &det);
+                let hsv = frame.to_hsv();
+                let red = whole_board_red(&hsv, self.fh, &self.hud);
+                if mean_diff < 9.5 && red < 6500.0 && looks_like_reveal(&hsv, self.fw, self.fh, &self.hud) {
+                    let det = detect_rest_slots(&hsv, self.fw, self.fh, &self.hud);
+                    let (is_chests, _, _) = has_chest_bodies(&hsv, self.fw, self.fh, &self.hud, &det);
                     if !is_chests {
                         self.reveal_settle_ticks += 1;
                         if self.reveal_settle_ticks >= 2 {
@@ -310,51 +324,71 @@ impl ShuffleEngine {
                 }
             }
             Phase::Revealing => {
-                let red = whole_board_red(&frame, &self.hud);
-                if red < self.reveal_min_red {
-                    self.reveal_min_red = red;
-                }
-                let drop_red_thr = (self.reveal_min_red + 3000.0).max(5500.0);
-                let fast_drop = red >= (self.reveal_min_red + 2600.0).max(4800.0) && mean_diff >= 7.5;
-                let direct_chests = if red >= 5000.0 && mean_diff < 4.5 && !(red >= drop_red_thr || fast_drop) {
-                    let det = detect_rest_slots(&frame, &self.hud);
-                    has_chest_bodies(&frame, &self.hud, &det).0
-                } else {
-                    false
-                };
-                let elapsed_rev_s = now_ms.saturating_sub(self.reveal_started_ms) as f32 / 1000.0;
-                if red >= drop_red_thr || fast_drop || direct_chests {
-                    self.phase = Phase::WaitingDrop;
-                    self.drop_saw_motion = mean_diff >= 5.0 || red >= 6200.0 || direct_chests;
-                    self.drop_entered_ms = now_ms;
-                    self.drop_low_red_ticks = 0;
-                    self.drop_no_body_ticks = 0;
-                    self.best_drop_slots.clear();
-                    self.quiet_ticks = 0;
+                let elapsed_rev_ms = now_ms.saturating_sub(self.reveal_started_ms);
+                if elapsed_rev_ms >= REVEAL_TIMEOUT_MS {
                     logf!(
                         Level::Info,
-                        "[shuffle] 检测到落箱（red={red:.0}, base={:.0}, md={mean_diff:.1}, dir={direct_chests}, 已采 {} 帧亮牌，耗时 {elapsed_rev_s:.1}s）",
-                        self.reveal_min_red,
-                        self.reveal_frames.len()
+                        "[shuffle] 亮牌阶段超时（{}s 未落箱），退回等待亮牌",
+                        REVEAL_TIMEOUT_MS / 1000
                     );
+                    self.phase = Phase::WaitingReveal;
+                    self.reveal_frames.clear();
+                    self.reveal_settle_ticks = 0;
+                    self.last_reveal_cap_ms = None;
                     emitted = Some(ShuffleState {
-                        phase: Phase::WaitingDrop,
-                        message: format!("已采 {} 帧亮牌，等待箱子落位…", self.reveal_frames.len()),
+                        phase: Phase::WaitingReveal,
+                        message: "等待神秘洗牌亮牌…（无边框窗口切回 Dota 2）".into(),
                         ..Default::default()
                     });
-                } else if self.last_reveal_cap_ms.is_none_or(|last| now_ms.saturating_sub(last) >= 280)
-                    && mean_diff < 10.0
-                {
-                    self.last_reveal_cap_ms = Some(now_ms);
-                    if self.reveal_frames.len() >= MAX_REVEAL_FRAMES {
-                        self.reveal_frames.remove(0);
+                } else {
+                    let hsv = frame.to_hsv();
+                    let red = whole_board_red(&hsv, self.fh, &self.hud);
+                    if red < self.reveal_min_red {
+                        self.reveal_min_red = red;
                     }
-                    self.reveal_frames.push(frame);
+                    let drop_red_thr = (self.reveal_min_red + 3000.0).max(5500.0);
+                    let fast_drop = red >= (self.reveal_min_red + 2600.0).max(4800.0) && mean_diff >= 7.5;
+                    let direct_chests = if red >= 5000.0 && mean_diff < 4.5 && !(red >= drop_red_thr || fast_drop) {
+                        let det = detect_rest_slots(&hsv, self.fw, self.fh, &self.hud);
+                        has_chest_bodies(&hsv, self.fw, self.fh, &self.hud, &det).0
+                    } else {
+                        false
+                    };
+                    let elapsed_rev_s = elapsed_rev_ms as f32 / 1000.0;
+                    if red >= drop_red_thr || fast_drop || direct_chests {
+                        self.phase = Phase::WaitingDrop;
+                        self.drop_saw_motion = mean_diff >= 5.0 || red >= 6200.0 || direct_chests;
+                        self.drop_entered_ms = now_ms;
+                        self.drop_low_red_ticks = 0;
+                        self.drop_no_body_ticks = 0;
+                        self.best_drop_slots.clear();
+                        self.quiet_ticks = 0;
+                        logf!(
+                            Level::Info,
+                            "[shuffle] 检测到落箱（red={red:.0}, base={:.0}, md={mean_diff:.1}, dir={direct_chests}, 已采 {} 帧亮牌，耗时 {elapsed_rev_s:.1}s）",
+                            self.reveal_min_red,
+                            self.reveal_frames.len()
+                        );
+                        emitted = Some(ShuffleState {
+                            phase: Phase::WaitingDrop,
+                            message: format!("已采 {} 帧亮牌，等待箱子落位…", self.reveal_frames.len()),
+                            ..Default::default()
+                        });
+                    } else if self.last_reveal_cap_ms.is_none_or(|last| now_ms.saturating_sub(last) >= 280)
+                        && mean_diff < 10.0
+                    {
+                        self.last_reveal_cap_ms = Some(now_ms);
+                        if self.reveal_frames.len() >= MAX_REVEAL_FRAMES {
+                            self.reveal_frames.remove(0);
+                        }
+                        self.reveal_frames.push(frame);
+                    }
                 }
             }
             Phase::WaitingDrop => {
-                let red = whole_board_red(&frame, &self.hud);
-                if red < 4500.0 {
+                let hsv = frame.to_hsv();
+                let red = whole_board_red(&hsv, self.fh, &self.hud);
+                if red < 4800.0 {
                     self.drop_low_red_ticks += 1;
                 } else {
                     self.drop_low_red_ticks = 0;
@@ -366,9 +400,9 @@ impl ShuffleEngine {
                     self.best_drop_slots.clear();
                     self.quiet_ticks = 0;
                     self.drop_no_body_ticks = 0;
-                } else if red >= 4800.0 && mean_diff < 4.5 {
-                    let det = detect_rest_slots(&frame, &self.hud);
-                    let (is_chests, body_med, body_hits) = has_chest_bodies(&frame, &self.hud, &det);
+                } else if mean_diff < 4.5 {
+                    let det = detect_rest_slots(&hsv, self.fw, self.fh, &self.hud);
+                    let (is_chests, body_med, body_hits) = has_chest_bodies(&hsv, self.fw, self.fh, &self.hud, &det);
                     if is_chests {
                         self.drop_no_body_ticks = 0;
                         let slot_p75 = self
@@ -412,21 +446,30 @@ impl ShuffleEngine {
                                 } else {
                                     self.reveal_frames.len()
                                 };
-                                self.rewards = classify_reveal(&self.reveal_frames[..use_n], &self.slots, &self.rc, self.col_pitch);
+                                let (rewards, peak_gold) =
+                                    classify_reveal(&self.reveal_frames[..use_n], &self.slots, &self.rc, self.col_pitch);
+                                self.rewards = rewards;
                                 let n_heart = self.rewards.iter().filter(|&&r| r == Reward::Heart).count();
                                 let n_book = self.rewards.iter().filter(|&&r| r == Reward::Book).count();
                                 let n_500 = self.rewards.iter().filter(|&&r| r == Reward::Gold500).count();
                                 let n_150 = self.rewards.iter().filter(|&&r| r == Reward::Gold150).count();
                                 self.reveal_frames.clear();
                                 self.owner = (0..self.slots.len()).collect();
-                                self.ambig = vec![false; self.slots.len()];
+                                let reveal_failed = self.slots.len() == 24 && peak_gold == 0;
+                                if reveal_failed {
+                                    logf!(Level::Warn, "[shuffle] 亮牌期未检出大金币（peak_gold=0），全部标签标 `?` 以免误导");
+                                }
+                                self.ambig = vec![reveal_failed; self.slots.len()];
+                                self.tracking_started_ms = now_ms;
                                 self.round = 0;
                                 self.in_round = false;
                                 self.round_quiet_since_ms = None;
                                 self.round_quiet_frames = 0;
                                 self.total_quiet_since_ms = None;
                                 self.phase = Phase::Tracking;
-                                let warn = if self.slots.len() < 24 {
+                                let warn = if reveal_failed {
+                                    "亮牌采样异常，结果仅供参考（追踪中…）".into()
+                                } else if self.slots.len() < 24 {
                                     format!("仅见 {}/24 箱，洗牌中…", self.slots.len())
                                 } else if self.live_tags {
                                     "已锁定 24 箱，洗牌追踪中…".into()
@@ -479,7 +522,6 @@ impl ShuffleEngine {
                         self.reveal_frames.len()
                     );
                     self.phase = Phase::Revealing;
-                    self.reveal_started_ms = now_ms;
                     self.reveal_min_red = red;
                     self.last_reveal_cap_ms = None;
                     self.drop_saw_motion = false;
@@ -511,36 +553,48 @@ impl ShuffleEngine {
                         self.total_quiet_since_ms = None;
                         self.round_quiet_since_ms = None;
                         self.round_quiet_frames = 0;
-                        if !self.in_round {
-                            self.in_round = true;
-                            self.round_fgs.clear();
-                            self.round_grays.clear();
-                            self.round_start_ms = now_ms;
-                            self.round_grays.push(pg.clone());
-                            self.round_fgs.push(frame.to_chest_fg(&self.hud));
-                        }
-                        if self.round_grays.len() < MAX_ROUND_FRAMES {
-                            self.round_grays.push(gray.clone());
-                            self.round_fgs.push(frame.to_chest_fg(&self.hud));
-                            self.round_last_ms = now_ms;
+                        if !self.in_round || self.round_grays.len() < MAX_ROUND_FRAMES {
+                            let hsv = frame.to_hsv();
+                            let fg = Frame::to_chest_fg_from_hsv(&hsv, &self.hud);
+                            if !self.in_round {
+                                self.in_round = true;
+                                self.round_fgs.clear();
+                                self.round_grays.clear();
+                                self.round_ts_ms.clear();
+                                self.round_grays.push(pg.clone());
+                                self.round_fgs.push(fg.clone());
+                                self.round_ts_ms.push(self.prev_ts_ms.unwrap_or_else(|| now_ms.saturating_sub(33)));
+                            }
+                            if self.round_grays.len() < MAX_ROUND_FRAMES {
+                                self.round_grays.push(gray.clone());
+                                self.round_fgs.push(fg);
+                                self.round_ts_ms.push(now_ms);
+                            }
                         }
                     } else if self.in_round {
                         let q_since = *self.round_quiet_since_ms.get_or_insert(now_ms);
                         self.round_quiet_frames += 1;
                         if self.round_grays.len() < MAX_ROUND_FRAMES {
+                            let hsv = frame.to_hsv();
                             self.round_grays.push(gray.clone());
-                            self.round_fgs.push(frame.to_chest_fg(&self.hud));
+                            self.round_fgs.push(Frame::to_chest_fg_from_hsv(&hsv, &self.hud));
+                            self.round_ts_ms.push(now_ms);
                         }
                         if now_ms.saturating_sub(q_since) >= 150 {
                             if self.round_quiet_frames > 1 && self.round_grays.len() > self.round_quiet_frames + 2 {
                                 let trim = self.round_quiet_frames - 1;
-                                self.round_grays.truncate(self.round_grays.len() - trim);
-                                self.round_fgs.truncate(self.round_fgs.len() - trim);
+                                let new_len = self.round_grays.len() - trim;
+                                self.round_grays.truncate(new_len);
+                                self.round_fgs.truncate(new_len);
+                                self.round_ts_ms.truncate(new_len);
                             }
-                            let dur_ms = self.round_last_ms.saturating_sub(self.round_start_ms);
+                            let dur_ms = match (self.round_ts_ms.first(), self.round_ts_ms.last()) {
+                                (Some(&t0), Some(&t1)) => t1.saturating_sub(t0),
+                                _ => 0,
+                            };
                             if dur_ms >= 250 && self.round_grays.len() >= 6 {
                                 let dur_s = dur_ms as f32 / 1000.0;
-                                let dt_s = (dur_s / self.round_grays.len().max(1) as f32).clamp(0.015, 0.08);
+                                let dt_s = (dur_s / (self.round_grays.len() - 1).max(1) as f32).clamp(0.015, 0.08);
                                 let board = BoardCtx {
                                     w: self.fw,
                                     h: self.fh,
@@ -583,6 +637,7 @@ impl ShuffleEngine {
                             }
                             self.round_fgs.clear();
                             self.round_grays.clear();
+                            self.round_ts_ms.clear();
                             self.in_round = false;
                             self.round_quiet_since_ms = None;
                             self.round_quiet_frames = 0;
@@ -613,6 +668,21 @@ impl ShuffleEngine {
                                 slots: build_views(&self.slots, &self.rc, &self.owner, &self.rewards, &self.ambig, self.fw, self.fh),
                             });
                         }
+                    } else if now_ms.saturating_sub(self.tracking_started_ms) >= TRACK_NO_ROUND_TIMEOUT_MS {
+                        self.phase = Phase::Done;
+                        logf!(
+                            Level::Info,
+                            "[shuffle] 锁箱后 {}s 未检测到洗牌开始，自动定格释放抓屏",
+                            TRACK_NO_ROUND_TIMEOUT_MS / 1000
+                        );
+                        emitted = Some(ShuffleState {
+                            phase: Phase::Done,
+                            round: 0,
+                            total_rounds: 7,
+                            total_slots: self.slots.len(),
+                            message: "未检测到洗牌，结果已定格".into(),
+                            slots: build_views(&self.slots, &self.rc, &self.owner, &self.rewards, &self.ambig, self.fw, self.fh),
+                        });
                     }
                 }
             }
@@ -620,6 +690,7 @@ impl ShuffleEngine {
         }
 
         self.prev_gray = Some(gray);
+        self.prev_ts_ms = Some(now_ms);
         emitted
     }
 }
@@ -627,6 +698,7 @@ impl ShuffleEngine {
 fn run_loop(app: AppHandle, epoch: u64) {
     let alive = || RUN_GEN.load(Ordering::SeqCst) == epoch && RUNNING.load(Ordering::SeqCst);
     let capture_guard = CaptureExcludeGuard::acquire(&app, epoch);
+    let mut capturer = ScreenCapturer::new();
     let started_at = Instant::now();
     let mut engine = ShuffleEngine::new(capture_guard.active);
 
@@ -651,7 +723,8 @@ fn run_loop(app: AppHandle, epoch: u64) {
         let sleep_dur = engine.poll_interval();
         let tick = Instant::now();
 
-        let Some(frame) = capture_dota_frame() else {
+        let Some(frame) = capturer.capture_dota_frame() else {
+            engine.on_capture_missed();
             std::thread::sleep(WATCH_INTERVAL);
             continue;
         };
@@ -787,7 +860,8 @@ mod tests {
             }
         }
         let rev_f = Frame { w, h, bgra: reveal_bgra };
-        let (ok_rev, med_rev, _) = has_chest_bodies(&rev_f, &hud, &slots);
+        let rev_hsv = rev_f.to_hsv();
+        let (ok_rev, med_rev, _) = has_chest_bodies(&rev_hsv, w, h, &hud, &slots);
         assert!(!ok_rev && med_rev < 0.01);
 
         // 落箱期：每格箱盖下方都有暗红箱体
@@ -805,8 +879,58 @@ mod tests {
             }
         }
         let chest_f = Frame { w, h, bgra: chest_bgra };
-        let (ok_ch, med_ch, hits_ch) = has_chest_bodies(&chest_f, &hud, &slots);
+        let chest_hsv = chest_f.to_hsv();
+        let (ok_ch, med_ch, hits_ch) = has_chest_bodies(&chest_hsv, w, h, &hud, &slots);
         assert!(ok_ch && med_ch >= 0.05 && hits_ch == 24);
+    }
+
+    #[test]
+    fn conserved_rewards_heart_prefers_non_gold_slot_over_red_hero_on_500() {
+        let mut feats = vec![(0.0, 0.01, 0.0); 24];
+        // 真实红心在 5 号位（无大金币）
+        feats[5] = (0.12, 0.0, 0.0);
+        // 1 号位是大金币，但被红英雄翅膀盖住导致 hf 更高
+        feats[1] = (0.20, 0.09, 0.0);
+        for i in [0, 3, 12, 20] {
+            feats[i] = (0.0, 0.01, 0.12);
+        }
+        let res = assign_rewards_conserved(&feats);
+        assert_eq!(res[5], Reward::Heart);
+        assert_eq!(res[1], Reward::Gold500);
+    }
+
+    #[test]
+    fn engine_timeouts_and_capture_missed_reset() {
+        let (w, h) = (64usize, 40usize);
+        let mk = || Frame { w, h, bgra: vec![0u8; w * h * 4] };
+
+        // 1) Revealing 超时退回 WaitingReveal 并清空亮牌帧
+        let mut eng = ShuffleEngine::new(true);
+        eng.phase = Phase::Revealing;
+        eng.reveal_started_ms = 1_000;
+        eng.reveal_frames.push(mk());
+        let st = eng.step(mk(), 1_000 + super::REVEAL_TIMEOUT_MS);
+        assert_eq!(eng.phase, Phase::WaitingReveal);
+        assert!(eng.reveal_frames.is_empty());
+        assert_eq!(st.unwrap().phase, Phase::WaitingReveal);
+
+        // 2) Tracking(round=0) 长时间无洗牌自动定格
+        let mut eng2 = ShuffleEngine::new(true);
+        eng2.phase = Phase::Tracking;
+        eng2.tracking_started_ms = 1_000;
+        eng2.slots = vec![(32.0, 20.0)];
+        eng2.rc = vec![(0, 0)];
+        eng2.owner = vec![0];
+        eng2.rewards = vec![Reward::Heart];
+        eng2.ambig = vec![false];
+        assert!(eng2.step(mk(), 1_100).is_none());
+        let st2 = eng2.step(mk(), 1_000 + super::TRACK_NO_ROUND_TIMEOUT_MS);
+        assert_eq!(eng2.phase, Phase::Done);
+        assert_eq!(st2.unwrap().phase, Phase::Done);
+
+        // 3) Alt+Tab 缺失抓帧清空 prev_gray 与 prev_ts_ms
+        eng2.on_capture_missed();
+        assert!(eng2.prev_gray.is_none() && eng2.prev_ts_ms.is_none());
     }
 
     #[test]
