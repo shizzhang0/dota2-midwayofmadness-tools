@@ -108,7 +108,6 @@ body.shuffle-only .clears { display: none !important; }
   animation: sfPulse 1.8s infinite;
 }
 .sf-dot.done { background: var(--ok, #6fcf8e); animation: none; box-shadow: 0 0 8px rgba(111, 207, 142, 0.75); }
-.sf-dot.error { background: var(--bad, #ef6b6b); animation: none; }
 .sf-msg { color: var(--text, #f5effa); font-weight: 600; }
 
 .sf-rounds { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; }

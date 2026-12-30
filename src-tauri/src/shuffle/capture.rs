@@ -6,8 +6,8 @@ use tauri::{AppHandle, Manager};
 use windows::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLORONCOLOR, ClientToScreen, CreateCompatibleDC,
-    CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY,
-    SelectObject, SetStretchBltMode, StretchBlt,
+    CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HBITMAP, HDC, HGDIOBJ,
+    ReleaseDC, SRCCOPY, SelectObject, SetStretchBltMode, StretchBlt,
 };
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -52,13 +52,20 @@ impl Frame {
         out
     }
 
-    pub(super) fn to_chest_fg(&self, hud: &[u8]) -> Vec<u8> {
-        let mut out = vec![0u8; self.w * self.h];
-        for (idx, chunk) in self.bgra.chunks_exact(4).enumerate() {
+    pub(super) fn to_hsv(&self) -> Vec<(u8, u8, u8)> {
+        let mut out = Vec::with_capacity(self.w * self.h);
+        for chunk in self.bgra.chunks_exact(4) {
+            out.push(bgr_to_hsv(chunk[0], chunk[1], chunk[2]));
+        }
+        out
+    }
+
+    pub(super) fn to_chest_fg_from_hsv(hsv: &[(u8, u8, u8)], hud: &[u8]) -> Vec<u8> {
+        let mut out = vec![0u8; hsv.len()];
+        for (idx, &(h, s, v)) in hsv.iter().enumerate() {
             if hud[idx] == 0 {
                 continue;
             }
-            let (h, s, v) = bgr_to_hsv(chunk[0], chunk[1], chunk[2]);
             let warm_lid = (10..=36).contains(&h) && s >= 26 && v >= 48;
             let warm_red = (h <= 12 || h >= 162) && s >= 65 && v >= 36;
             if warm_lid || warm_red {
@@ -188,59 +195,131 @@ fn dota_client_rect() -> Option<(i32, i32, i32, i32)> {
     }
 }
 
-/// 抓取 Dota 2 客户区并直接降采样到 `CAP_W` 宽
-pub(super) fn capture_dota_frame() -> Option<Frame> {
-    let (sx, sy, sw, sh) = dota_client_rect()?;
-    let dw = CAP_W as i32;
-    let dh = ((sh as f64 * CAP_W as f64) / sw as f64).round().max(1.0) as i32;
+/// 复用 GDI 内存 DC 与 DIBSection，避免 30fps 追踪期间反复创建/销毁内核 GDI 对象；
+/// 仅在目标尺寸 `(dw, dh)` 变化时重建，线程退出由 `Drop` 成对释放。
+pub(super) struct ScreenCapturer {
+    hdc_mem: HDC,
+    hbmp: HBITMAP,
+    old_obj: HGDIOBJ,
+    bits: *mut core::ffi::c_void,
+    dw: i32,
+    dh: i32,
+}
 
-    // SAFETY: 所有 GDI 资源在返回前成对释放；DIB 像素指针在拷贝后即释放
-    unsafe {
-        let hdc_scr = GetDC(None);
-        if hdc_scr.0.is_null() {
-            return None;
+impl ScreenCapturer {
+    pub(super) fn new() -> Self {
+        Self {
+            hdc_mem: HDC::default(),
+            hbmp: HBITMAP::default(),
+            old_obj: HGDIOBJ::default(),
+            bits: std::ptr::null_mut(),
+            dw: 0,
+            dh: 0,
         }
-        let hdc_mem = CreateCompatibleDC(hdc_scr);
-        if hdc_mem.0.is_null() {
-            ReleaseDC(None, hdc_scr);
-            return None;
+    }
+
+    fn release_dib(&mut self) {
+        // SAFETY: 所有 GDI 句柄均由本实例创建且按选回旧对象 → 删除位图 → 删除内存 DC 顺序成对释放
+        unsafe {
+            if !self.hdc_mem.0.is_null() {
+                if !self.old_obj.0.is_null() {
+                    SelectObject(self.hdc_mem, self.old_obj);
+                    self.old_obj = HGDIOBJ::default();
+                }
+                if !self.hbmp.0.is_null() {
+                    let _ = DeleteObject(self.hbmp);
+                    self.hbmp = HBITMAP::default();
+                }
+                let _ = DeleteDC(self.hdc_mem);
+                self.hdc_mem = HDC::default();
+            }
         }
-        let bi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: dw,
-                biHeight: -dh, // 负值表示自顶向下
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
+        self.bits = std::ptr::null_mut();
+        self.dw = 0;
+        self.dh = 0;
+    }
+
+    fn ensure_dib(&mut self, hdc_scr: HDC, dw: i32, dh: i32) -> bool {
+        if !self.hdc_mem.0.is_null() && !self.bits.is_null() && self.dw == dw && self.dh == dh {
+            return true;
+        }
+        self.release_dib();
+        // SAFETY: 在调用方有效 `hdc_scr` 上创建兼容内存 DC 与自顶向下 32 位 DIBSection
+        unsafe {
+            let hdc_mem = CreateCompatibleDC(hdc_scr);
+            if hdc_mem.0.is_null() {
+                return false;
+            }
+            let bi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: dw,
+                    biHeight: -dh, // 负值表示自顶向下
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
                 ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-        let Ok(hbmp) = CreateDIBSection(hdc_mem, &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
-            let _ = DeleteDC(hdc_mem);
+            };
+            let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+            let Ok(hbmp) = CreateDIBSection(hdc_mem, &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
+                let _ = DeleteDC(hdc_mem);
+                return false;
+            };
+            if bits.is_null() {
+                let _ = DeleteObject(hbmp);
+                let _ = DeleteDC(hdc_mem);
+                return false;
+            }
+            let old_obj = SelectObject(hdc_mem, hbmp);
+            SetStretchBltMode(hdc_mem, COLORONCOLOR);
+            self.hdc_mem = hdc_mem;
+            self.hbmp = hbmp;
+            self.old_obj = old_obj;
+            self.bits = bits;
+            self.dw = dw;
+            self.dh = dh;
+            true
+        }
+    }
+
+    /// 抓取 Dota 2 客户区并直接降采样到 `CAP_W` 宽
+    pub(super) fn capture_dota_frame(&mut self) -> Option<Frame> {
+        let (sx, sy, sw, sh) = dota_client_rect()?;
+        let dw = CAP_W as i32;
+        let dh = ((sh as f64 * CAP_W as f64) / sw as f64).round().max(1.0) as i32;
+
+        // SAFETY: 每次调用按需取/放桌面 DC，不长持系统公共 DC；像素拷贝在 `ensure_dib` 校验有效后完成
+        unsafe {
+            let hdc_scr = GetDC(None);
+            if hdc_scr.0.is_null() {
+                return None;
+            }
+            let frame = if self.ensure_dib(hdc_scr, dw, dh) {
+                let ok = StretchBlt(self.hdc_mem, 0, 0, dw, dh, hdc_scr, sx, sy, sw, sh, SRCCOPY).as_bool();
+                if ok {
+                    let len = (dw * dh * 4) as usize;
+                    let slice = std::slice::from_raw_parts(self.bits as *const u8, len);
+                    Some(Frame {
+                        w: dw as usize,
+                        h: dh as usize,
+                        bgra: slice.to_vec(),
+                    })
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             ReleaseDC(None, hdc_scr);
-            return None;
-        };
-        let old = SelectObject(hdc_mem, hbmp);
-        SetStretchBltMode(hdc_mem, COLORONCOLOR);
-        let ok = StretchBlt(hdc_mem, 0, 0, dw, dh, hdc_scr, sx, sy, sw, sh, SRCCOPY).as_bool();
-        let frame = if ok && !bits.is_null() {
-            let len = (dw * dh * 4) as usize;
-            let slice = std::slice::from_raw_parts(bits as *const u8, len);
-            Some(Frame {
-                w: dw as usize,
-                h: dh as usize,
-                bgra: slice.to_vec(),
-            })
-        } else {
-            None
-        };
-        SelectObject(hdc_mem, old);
-        let _ = DeleteObject(hbmp);
-        let _ = DeleteDC(hdc_mem);
-        ReleaseDC(None, hdc_scr);
-        frame
+            frame
+        }
+    }
+}
+
+impl Drop for ScreenCapturer {
+    fn drop(&mut self) {
+        self.release_dib();
     }
 }
