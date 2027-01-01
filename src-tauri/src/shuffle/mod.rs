@@ -540,16 +540,26 @@ impl ShuffleEngine {
                 if let Some(pg) = &self.prev_gray {
                     let rx = (self.col_pitch * 0.12).round().max(6.0) as usize;
                     let ry = (self.col_pitch * 0.095).round().max(5.0) as usize;
-                    let mut ds: Vec<f32> = self
+                    let raw_ds: Vec<f32> = self
                         .slots
                         .iter()
                         .map(|&(cx, cy)| patch_mean_diff(&gray, pg, (self.fw, self.fh), (cx, cy), (rx, ry)))
                         .collect();
+                    let mut ds = raw_ds.clone();
                     ds.sort_by(|a, b| a.total_cmp(b));
                     let p75 = ds[(ds.len() * 3 / 4).min(ds.len() - 1)];
 
+                    // 起轮严格要求 p75 > 6.0（防单英雄走过误触发）；轮中若正交对先落地而仅剩 1–2 对对角交换
+                    // （2–4 格）仍在滑行，p75 会提前跌破 2.0，因此额外检查是否存在任一对角相邻格仍在同步运动。
+                    let diag_tail = self.in_round
+                        && self.nbrs.iter().any(|&(i, j)| {
+                            self.rc[i].0 != self.rc[j].0
+                                && self.rc[i].1 != self.rc[j].1
+                                && raw_ds[i] > 6.0
+                                && raw_ds[j] > 6.0
+                        });
                     let active_thr = if self.in_round { 2.0 } else { 6.0 };
-                    if p75 > active_thr {
+                    if p75 > active_thr || diag_tail {
                         self.total_quiet_since_ms = None;
                         self.round_quiet_since_ms = None;
                         self.round_quiet_frames = 0;
@@ -978,6 +988,123 @@ mod tests {
         assert_eq!((n_mov, n_pairs), (2, 1));
         assert_eq!(owner, vec![1, 0]);
         assert_eq!(ambig, vec![false, false]);
+    }
+
+    #[test]
+    fn solve_round_ignores_single_frame_tail_disturbance_on_settled_slot() {
+        let (w, h) = (320usize, 200usize);
+        let slots = vec![(100.0f32, 100.0f32), (170.0f32, 100.0f32)];
+        let rc = vec![(0, 0), (0, 1)];
+        let nbrs = vec![(0, 1)];
+        let board = BoardCtx { w, h, pitch: 70.0, slots: &slots, rc: &rc, nbrs: &nbrs };
+
+        // k=1..=10 匀速对换，k=11..=17 均已静稳，仅在最后 1 帧 k=18 鼠标指针突然移入 0 号位造成高亮跳变
+        let len = 19usize;
+        let mut grays = Vec::with_capacity(len);
+        let mut fgs = Vec::with_capacity(len);
+        for k in 0..len {
+            let mut g = vec![10.0f32; w * h];
+            let mut fg = vec![0u8; w * h];
+            let u = if k == 0 {
+                0.0
+            } else if k >= 10 {
+                1.0
+            } else {
+                k as f32 / 10.0
+            };
+            for (px_f, py_f) in [(100.0 + 70.0 * u, 100.0f32), (170.0 - 70.0 * u, 100.0f32)] {
+                let cx = px_f.round() as usize;
+                let cy = py_f.round() as usize;
+                for y in (cy - 10)..=(cy + 14) {
+                    for x in (cx - 10)..=(cx + 10) {
+                        g[y * w + x] = 150.0;
+                        fg[y * w + x] = 1;
+                    }
+                }
+            }
+            if k == len - 1 {
+                // 模拟鼠标指针在轮末静默尾帧遮住 0 号位
+                for y in 92..=108 {
+                    for x in 92..=108 {
+                        g[y * w + x] = 240.0;
+                    }
+                }
+            }
+            grays.push(g);
+            fgs.push(fg);
+        }
+
+        let mut owner = vec![0, 1];
+        let mut ambig = vec![false, false];
+        let (n_mov, n_pairs) = solve_round(&fgs, &grays, 0.033, &board, &mut owner, &mut ambig);
+        assert_eq!((n_mov, n_pairs), (2, 1));
+        assert_eq!(owner, vec![1, 0]);
+        assert_eq!(ambig, vec![false, false]);
+    }
+
+    #[test]
+    fn tracking_keeps_round_alive_for_diagonal_tail_when_p75_drops() {
+        let (w, h) = (320usize, 200usize);
+        let slots: Vec<(f32, f32)> = (0..4)
+            .flat_map(|r| (0..6).map(move |c| (60.0 + c as f32 * 40.0, 35.0 + r as f32 * 40.0)))
+            .collect();
+        let rc: Vec<(usize, usize)> = (0..4).flat_map(|r| (0..6).map(move |c| (r, c))).collect();
+        let mut nbrs = Vec::new();
+        for i in 0..slots.len() {
+            for j in (i + 1)..slots.len() {
+                let dr = rc[i].0.abs_diff(rc[j].0);
+                let dc = rc[i].1.abs_diff(rc[j].1);
+                if dr.max(dc) == 1 {
+                    nbrs.push((i, j));
+                }
+            }
+        }
+        let mut eng = ShuffleEngine::new(true);
+        eng.fw = w;
+        eng.fh = h;
+        eng.hud = vec![1u8; w * h];
+        eng.phase = Phase::Tracking;
+        eng.slots = slots.clone();
+        eng.rc = rc;
+        eng.nbrs = nbrs;
+        eng.col_pitch = 40.0;
+        eng.owner = (0..24).collect();
+        eng.rewards = vec![Reward::Gold150; 24];
+        eng.ambig = vec![false; 24];
+        eng.in_round = true;
+        eng.prev_gray = Some(vec![20.0f32; w * h]);
+        eng.prev_ts_ms = Some(1_000);
+
+        // 仅一对对角相邻格 (0,0)=S0 与 (1,1)=S7 在动，其余 22 格静止（p75 = 0）：仍应维持 in_round
+        let mut bgra = vec![20u8; w * h * 4];
+        for s in [0usize, 7usize] {
+            let (cx, cy) = (slots[s].0 as usize, slots[s].1 as usize);
+            for y in (cy - 5)..=(cy + 5) {
+                for x in (cx - 5)..=(cx + 5) {
+                    let i = (y * w + x) * 4;
+                    bgra[i] = 160;
+                    bgra[i + 1] = 160;
+                    bgra[i + 2] = 160;
+                }
+            }
+        }
+        eng.step(Frame { w, h, bgra: bgra.clone() }, 1_033);
+        assert!(eng.in_round);
+        assert!(eng.round_quiet_since_ms.is_none());
+
+        // 若仅单个格点（如单个英雄走过）变动而对角格 S7 保持不变，应正常开始静默计时
+        let mut bgra_single = bgra.clone();
+        let (cx, cy) = (slots[0].0 as usize, slots[0].1 as usize);
+        for y in (cy - 5)..=(cy + 5) {
+            for x in (cx - 5)..=(cx + 5) {
+                let i = (y * w + x) * 4;
+                bgra_single[i] = 80;
+                bgra_single[i + 1] = 80;
+                bgra_single[i + 2] = 80;
+            }
+        }
+        eng.step(Frame { w, h, bgra: bgra_single }, 1_066);
+        assert!(eng.round_quiet_since_ms.is_some());
     }
 
     /// 离线回放真实录像流：由外部脚本解码为 `[u32 w][u32 h]` + 若干 `[u64 ts_ms][w*h*4 BGRA]`，
