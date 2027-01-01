@@ -214,17 +214,24 @@ pub(super) fn solve_round(
     let mut slot_stats: Vec<(usize, f32, Vec<f32>, Vec<f32>)> = Vec::with_capacity(n);
 
     for (s, &(cx, cy)) in slots.iter().enumerate() {
+        // 若某格在倒数第 2/3 帧已完全静止，却在最后 1 帧静默尾帧被鼠标指针或英雄踩入扰动，
+        // 则该格改用倒数第 2 帧作为轮末参考帧并忽略最后 1 帧扰动，避免误判到位时刻或把静止格误判为移动格。
+        let tail_disturbed = len >= 3
+            && patch_mean_diff(g_end, &grays[len - 2], (w, h), (cx, cy), (rx, ry)) > arr_thr
+            && patch_mean_diff(&grays[len - 2], &grays[len - 3], (w, h), (cx, cy), (rx, ry)) < 4.0;
+        let g_end_s = if tail_disturbed { &grays[len - 2] } else { g_end };
         let mut mx = 0.0f32;
         let mut first_d = None;
         let mut last_a = None;
         let mut ser_start = Vec::with_capacity(len);
         let mut ser_end = Vec::with_capacity(len);
         for (k, gk) in grays.iter().enumerate() {
-            // 离位时刻相对轮初 `g_start` 度量，到位时刻相对轮末 `g_end` 度量：
+            // 离位时刻相对轮初 `g_start` 度量，到位时刻相对轮末 `g_end_s` 度量：
             // 交换后落入的新箱子朝向/受光可能与原箱不同，若用 `g_start` 判到位会导致差值持续 > arr_thr，
             // 产生 ~0.4s 的假 arr_gap 与大量误标 `?`。
-            let ds = patch_mean_diff(gk, g_start, (w, h), (cx, cy), (rx, ry));
-            let de = patch_mean_diff(gk, g_end, (w, h), (cx, cy), (rx, ry));
+            let skip_tail = tail_disturbed && k + 1 == len;
+            let ds = if skip_tail { 0.0 } else { patch_mean_diff(gk, g_start, (w, h), (cx, cy), (rx, ry)) };
+            let de = if skip_tail { 0.0 } else { patch_mean_diff(gk, g_end_s, (w, h), (cx, cy), (rx, ry)) };
             ser_start.push(ds);
             ser_end.push(de);
             mx = mx.max(ds).max(de);
