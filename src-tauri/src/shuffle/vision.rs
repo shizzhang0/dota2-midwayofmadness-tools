@@ -184,6 +184,20 @@ fn percentile_f32(vals: &mut [f32], num: usize, den: usize) -> f32 {
     vals[idx.min(vals.len() - 1)]
 }
 
+/// 属性书蓝像素时序聚合：`0.5 * (p50 + p65)`。
+/// 相比单纯 `p80`，既能保留原地 360° 旋转蓝书及前半段受「要牢记……」横幅压暗的顶排蓝书信号，
+/// 又能过滤中途走上小金币底座停留 1–2 秒（<=35% 帧）的蓝色英雄（如凯、冰女）产生的假蓝尖峰。
+pub(super) fn book_reveal_score(vals: &mut [f32]) -> f32 {
+    if vals.is_empty() {
+        return 0.0;
+    }
+    vals.sort_by(|a, b| a.total_cmp(b));
+    let p50 = vals[vals.len() / 2];
+    let idx65 = ((vals.len().saturating_sub(1)) * 13) / 20;
+    let p65 = vals[idx65.min(vals.len() - 1)];
+    0.5 * (p50 + p65)
+}
+
 pub(super) fn detect_rest_slots(hsv: &[(u8, u8, u8)], w: usize, h: usize, hud: &[u8]) -> Vec<(f32, f32)> {
     // Dota 2 为 Hor+ 视场（垂直 FOV 固定），箱盖在屏幕上的线性/面积尺度均按高度 `h` 缩放，兼容 16:9 / 16:10 / 21:9
     let scale_len = h as f32 / 1080.0;
@@ -538,11 +552,11 @@ pub(super) fn classify_reveal(frames: &[Frame], slots: &[(f32, f32)], rc: &[(usi
         let mut bv: Vec<f32> = valid.iter().map(|v| v[si].2).collect();
         let hf = median_f32(&mut hv);
         let gf = percentile_f32(&mut gv, 3, 4);
-        let bf = percentile_f32(&mut bv, 4, 5);
+        let bf = book_reveal_score(&mut bv);
         feats.push((hf, gf, bf));
         direct.push(if hf > 0.055 {
             Reward::Heart
-        } else if bf > 0.032 && gf < 0.055 {
+        } else if bf > 0.028 && gf < 0.055 {
             Reward::Book
         } else if gf > 0.042 {
             Reward::Gold500

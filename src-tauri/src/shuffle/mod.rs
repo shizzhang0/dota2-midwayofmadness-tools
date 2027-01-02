@@ -765,7 +765,7 @@ fn run_loop(app: AppHandle, epoch: u64) {
 mod tests {
     use super::capture::{Frame, bgr_to_hsv};
     use super::matching::{BoardCtx, solve_matching, solve_round};
-    use super::vision::{assign_rewards_conserved, complete_4x6_grid, has_chest_bodies};
+    use super::vision::{assign_rewards_conserved, book_reveal_score, complete_4x6_grid, has_chest_bodies};
     use super::{Phase, Reward, ShuffleEngine, ShuffleState};
 
     #[test]
@@ -907,6 +907,33 @@ mod tests {
         let res = assign_rewards_conserved(&feats);
         assert_eq!(res[5], Reward::Heart);
         assert_eq!(res[1], Reward::Gold500);
+    }
+
+    #[test]
+    fn book_reveal_score_rejects_transient_blue_hero_and_keeps_spinning_or_banner_books() {
+        // 实测 2027-01-03 录像：真旋转蓝书 (3,0) 在 14/16 帧有蓝信号
+        let mut real_book = [
+            0.000, 0.015, 0.095, 0.059, 0.003, 0.072, 0.023, 0.013, 0.062, 0.041, 0.016, 0.067, 0.074, 0.000, 0.043,
+            0.094,
+        ];
+        // 蓝色英雄凯在最后 5/16 帧（31%）踩上 150 小金币底座 (3,1)
+        let mut blue_hero_on_150 = [
+            0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.071, 0.071, 0.071, 0.071,
+            0.069,
+        ];
+        // 顶排前半段受「要牢记……」横幅压暗、后 7/16 帧清晰的真实蓝书
+        let mut banner_row0_book = [
+            0.000, 0.000, 0.005, 0.008, 0.005, 0.000, 0.006, 0.008, 0.005, 0.068, 0.075, 0.082, 0.070, 0.078, 0.080,
+            0.072,
+        ];
+
+        let s_real = book_reveal_score(&mut real_book);
+        let s_hero = book_reveal_score(&mut blue_hero_on_150);
+        let s_banner = book_reveal_score(&mut banner_row0_book);
+        assert!(s_real > 0.05, "expected real spinning book > 0.05, got {s_real}");
+        assert!(s_hero < 1e-6, "expected transient blue hero ~ 0.0, got {s_hero}");
+        assert!(s_banner > 0.035, "expected banner-dimmed row0 book > 0.035, got {s_banner}");
+        assert!(s_real > s_hero + 0.04);
     }
 
     #[test]
